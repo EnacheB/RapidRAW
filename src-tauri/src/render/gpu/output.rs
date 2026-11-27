@@ -20,7 +20,7 @@ use std::time::Instant;
 
 pub fn process_and_get_dynamic_image(
     context: &GpuContext,
-    state: &tauri::State<AppState>,
+    state: &AppState,
     source: &RenderSource,
     request: RenderRequest,
     caller_id: &str,
@@ -42,7 +42,7 @@ pub fn process_and_get_dynamic_image(
 
 pub fn process_and_get_dynamic_image_with_precision(
     context: &GpuContext,
-    state: &tauri::State<AppState>,
+    state: &AppState,
     source: &RenderSource,
     request: RenderRequest,
     caller_id: &str,
@@ -65,7 +65,7 @@ pub fn process_and_get_dynamic_image_with_precision(
 
 pub fn process_and_get_dynamic_image_with_analytics(
     context: &GpuContext,
-    state: &tauri::State<AppState>,
+    state: &AppState,
     source: &RenderSource,
     request: RenderRequest,
     caller_id: &str,
@@ -94,7 +94,7 @@ pub type MaskPass<'a> = dyn Fn(&wgpu::TextureView, &wgpu::TextureView) -> Result
 #[allow(clippy::too_many_arguments)]
 pub fn process_to_texture(
     context: &GpuContext,
-    state: &tauri::State<AppState>,
+    state: &AppState,
     source: &RenderSource,
     request: RenderRequest,
     caller_id: &str,
@@ -122,7 +122,7 @@ pub fn process_to_texture(
 #[allow(clippy::too_many_arguments)]
 fn process_and_get_dynamic_image_inner(
     context: &GpuContext,
-    state: &tauri::State<AppState>,
+    state: &AppState,
     source: &RenderSource,
     mut request: RenderRequest,
     caller_id: &str,

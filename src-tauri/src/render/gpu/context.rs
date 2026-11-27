@@ -34,6 +34,9 @@ pub fn app_handle() -> Option<&'static tauri::AppHandle> {
 }
 
 pub fn shared_gpu_context() -> Result<GpuContext, String> {
+    if let Some(context) = HEADLESS_CONTEXT.get() {
+        return Ok(context.clone());
+    }
     let app_handle = app_handle().ok_or("GPU context requested before app setup")?;
     get_or_init_gpu_context(&app_handle.state::<AppState>(), app_handle)
 }
@@ -155,6 +158,78 @@ fn open_device(
     Ok((Arc::new(device), Arc::new(queue)))
 }
 
+fn open_processing_device(
+    adapter: &wgpu::Adapter,
+) -> Result<(Arc<wgpu::Device>, Arc<wgpu::Queue>, wgpu::Limits), String> {
+    let adapter_info = adapter.get_info();
+    let mut required_features = wgpu::Features::empty();
+    if adapter
+        .features()
+        .contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
+    {
+        required_features |= wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
+    }
+    if adapter_info.device_type == wgpu::DeviceType::IntegratedGpu
+        && adapter
+            .features()
+            .contains(wgpu::Features::MAPPABLE_PRIMARY_BUFFERS)
+    {
+        required_features |= wgpu::Features::MAPPABLE_PRIMARY_BUFFERS;
+    }
+
+    let limits = adapter.limits();
+    let (device, queue) = open_device(
+        adapter,
+        "Processing Device",
+        required_features,
+        &limits,
+        wgpu::MemoryHints::Performance,
+        &GPU_DEVICE_LOST,
+    )?;
+    Ok((device, queue, limits))
+}
+
+static HEADLESS_CONTEXT: OnceLock<GpuContext> = OnceLock::new();
+
+/// A GPU context without an app or a window, for the render harness
+/// (examples/render.rs). The device is the one the app renders on, and decoding
+/// uses it through `shared_gpu_context`, so a harness render develops RAWs on
+/// the GPU as the app does. Created once per process.
+#[doc(hidden)]
+pub fn headless_gpu_context() -> Result<GpuContext, String> {
+    if let Some(context) = HEADLESS_CONTEXT.get() {
+        return Ok(context.clone());
+    }
+    let mut instance_desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+    // Primary backends only, unless WGPU_BACKEND says otherwise: with GL enabled too,
+    // wgpu loads libEGL, and on Mesa its destructor aborts on a corrupted heap at
+    // exit in ~5% of runs ("corrupted double-linked list"), after the image is written.
+    if std::env::var("WGPU_BACKEND").is_err() {
+        instance_desc.backends = wgpu::Backends::PRIMARY;
+    }
+    let instance = wgpu::Instance::new(instance_desc);
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::HighPerformance,
+        ..Default::default()
+    }))
+    .map_err(|e| format!("Failed to find a wgpu adapter: {}", e))?;
+    let (device, queue, limits) = open_processing_device(&adapter)?;
+    let context = GpuContext {
+        instance,
+        backend: adapter.get_info().backend,
+        adapter,
+        device,
+        queue,
+        limits,
+        display: Arc::new(Mutex::new(None)),
+        viewer_display: Arc::new(Mutex::new(None)),
+        pipelines: Arc::new(OnceLock::new()),
+        compute: Arc::new(OnceLock::new()),
+        motion_blur: Arc::new(OnceLock::new()),
+    };
+    Ok(HEADLESS_CONTEXT.get_or_init(|| context).clone())
+}
+
 pub fn get_or_init_gpu_context(
     state: &tauri::State<AppState>,
     #[cfg_attr(target_os = "android", allow(unused_variables))] app_handle: &tauri::AppHandle,
@@ -274,32 +349,8 @@ pub fn get_or_init_gpu_context(
         adapter_info.backend,
     ));
 
-    let mut required_features = wgpu::Features::empty();
-    if adapter
-        .features()
-        .contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
-    {
-        required_features |= wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
-    }
-    if adapter_info.device_type == wgpu::DeviceType::IntegratedGpu
-        && adapter
-            .features()
-            .contains(wgpu::Features::MAPPABLE_PRIMARY_BUFFERS)
-    {
-        required_features |= wgpu::Features::MAPPABLE_PRIMARY_BUFFERS;
-    }
-
-    let limits = adapter.limits();
-
-    let (device, queue) = open_device(
-        &adapter,
-        "Processing Device",
-        required_features,
-        &limits,
-        wgpu::MemoryHints::Performance,
-        &GPU_DEVICE_LOST,
-    )
-    .inspect_err(|_| crate::render::gpu::fallback::abandon_attempt())?;
+    let (device, queue, limits) = open_processing_device(&adapter)
+        .inspect_err(|_| crate::render::gpu::fallback::abandon_attempt())?;
 
     #[cfg(not(target_os = "android"))]
     let display_opt = if let Some((surface, platform)) = surface_opt {

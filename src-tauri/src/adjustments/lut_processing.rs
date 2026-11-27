@@ -692,7 +692,7 @@ pub fn convert_image_to_cube_lut(image: &DynamicImage, size: u32) -> Result<Vec<
     Ok(out.into_bytes())
 }
 
-pub fn get_or_load_lut(state: &State<AppState>, path: &str) -> Result<Arc<Lut>, String> {
+pub fn get_or_load_lut(state: &AppState, path: &str) -> Result<Arc<Lut>, String> {
     get_or_load(&state.lut_cache, path, || {
         parse_lut_file(path).map_err(|e| e.to_string())
     })

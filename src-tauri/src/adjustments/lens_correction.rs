@@ -842,26 +842,7 @@ fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
             return combined_db;
         }
 
-        for entry in WalkDir::new(resource_path)
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter(|e| e.path().extension().is_some_and(|ext| ext == "xml"))
-        {
-            let path = entry.path();
-            log::info!("Processing file: {:?}", path);
-            match fs::read_to_string(path) {
-                Ok(xml_content) => match quick_xml::de::from_str::<LensDatabase>(&xml_content) {
-                    Ok(mut db) => {
-                        combined_db.cameras.append(&mut db.cameras);
-                        combined_db.lenses.append(&mut db.lenses);
-                    }
-                    Err(e) => {
-                        log::error!("Failed to parse Lensfun XML file {:?}: {}", path, e);
-                    }
-                },
-                Err(e) => log::error!("Failed to read Lensfun XML file {:?}: {}", path, e),
-            }
-        }
+        combined_db = load_lensfun_dir(&resource_path);
     }
 
     log::info!(
@@ -870,6 +851,47 @@ fn load_lensfun_db(app_handle: &tauri::AppHandle) -> LensDatabase {
         combined_db.cameras.len()
     );
     combined_db
+}
+
+#[cfg(not(target_os = "android"))]
+fn load_lensfun_dir(dir: &std::path::Path) -> LensDatabase {
+    let mut combined_db = LensDatabase {
+        cameras: Vec::new(),
+        lenses: Vec::new(),
+    };
+    for entry in WalkDir::new(dir)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|e| e.path().extension().is_some_and(|ext| ext == "xml"))
+    {
+        let path = entry.path();
+        log::info!("Processing file: {:?}", path);
+        match fs::read_to_string(path) {
+            Ok(xml_content) => match quick_xml::de::from_str::<LensDatabase>(&xml_content) {
+                Ok(mut db) => {
+                    combined_db.cameras.append(&mut db.cameras);
+                    combined_db.lenses.append(&mut db.lenses);
+                }
+                Err(e) => {
+                    log::error!("Failed to parse Lensfun XML file {:?}: {}", path, e);
+                }
+            },
+            Err(e) => log::error!("Failed to read Lensfun XML file {:?}: {}", path, e),
+        }
+    }
+    combined_db
+}
+
+/// Harness: loads the source tree's Lensfun database, as the app does from its resources.
+#[cfg(not(target_os = "android"))]
+#[doc(hidden)]
+pub fn dev_init_lensfun_db() {
+    DATABASE.get_or_init(|| {
+        load_lensfun_dir(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/lensfun_db"
+        )))
+    });
 }
 
 #[tauri::command]

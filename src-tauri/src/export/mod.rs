@@ -1,6 +1,7 @@
 pub mod encode;
 pub mod gain_map;
 pub mod geometry;
+pub mod harness;
 pub mod masks;
 pub mod original;
 pub mod records;
@@ -25,7 +26,7 @@ use tauri::Manager;
 
 use crate::adjustments::lut_processing::{export_adjustments_as_lut, get_or_load_lut};
 use crate::app::launch_request::HeadlessExportSession;
-use crate::app::settings::load_settings;
+use crate::app::settings::{AppSettings, load_settings};
 use crate::app::state::AppState;
 use crate::decode::as_shot::as_shot;
 use crate::decode::formats::is_raw_file;
@@ -67,7 +68,7 @@ fn process_image_for_export_pipeline(
     base_scale: f32,
     js_adjustments: &Value,
     context: &GpuContext,
-    state: &tauri::State<AppState>,
+    state: &AppState,
     is_raw: bool,
     debug_tag: &str,
     renders: &[(RenderOptions, RenderOutputPrecision)],
@@ -142,40 +143,39 @@ fn process_image_for_export_pipeline(
         .collect()
 }
 
-struct ExportImage {
-    image: DynamicImage,
-    hdr: Option<DynamicImage>,
+pub(crate) struct ExportImage {
+    pub(crate) image: DynamicImage,
+    pub(crate) hdr: Option<DynamicImage>,
 }
 
 #[allow(clippy::too_many_arguments)]
-fn process_image_for_export(
+pub(crate) fn process_image_for_export(
     path: &str,
     base_image: &DynamicImage,
     base_scale: f32,
     js_adjustments: &Value,
     export_settings: &ExportSettings,
     context: &GpuContext,
-    state: &tauri::State<AppState>,
+    state: &AppState,
     is_raw: bool,
-    app_handle: &tauri::AppHandle,
+    settings: &AppSettings,
     output_format: &str,
 ) -> Result<ExportImage, String> {
-    let settings = load_settings(app_handle.clone()).unwrap_or_default();
     let color_space = export_settings.color_space_for(output_format);
     let mut renders = vec![(
-        export_settings.render_options(output_format, &settings, is_raw),
+        export_settings.render_options(output_format, settings, is_raw),
         render_output_precision(output_format, export_settings),
     )];
     renders.extend(
         export_settings
-            .gain_map_render_options(output_format, &settings, is_raw)
+            .gain_map_render_options(output_format, settings, is_raw)
             .map(|options| (options, RenderOutputPrecision::Float)),
     );
 
     let gains: Vec<_> = renders
         .iter()
         .map(|(options, _)| {
-            crate::decode::image_loader::gain_layer_for(path, &settings, options.headroom)
+            crate::decode::image_loader::gain_layer_for(path, settings, options.headroom)
         })
         .collect();
     let rendered = if gains.iter().all(Option::is_none) {
@@ -769,7 +769,7 @@ pub(crate) async fn export_images_impl(
                         &context_clone,
                         &state,
                         is_raw,
-                        &app_handle_clone,
+                        &settings,
                         actual_output_format,
                     )?;
                     if !export_settings.export_masks {
@@ -803,7 +803,7 @@ pub(crate) async fn export_images_impl(
                             &context_clone,
                             &state,
                             is_raw,
-                            &app_handle_clone,
+                            &settings,
                             actual_output_format,
                         )?;
                         drop(original_base);

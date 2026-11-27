@@ -2,7 +2,7 @@ use image::Rgb32FImage;
 use rayon::prelude::*;
 
 use super::{Camera, FILL_SUPPORT_DIVISOR, Finish, PLATEAU_SHARE, SAMPLE_BAND_PX};
-use crate::render::color_space::{fit_gamut, working_luma};
+use crate::render::color_space::working_luma;
 use crate::render::geometry::oriented_rgb32f;
 use crate::render::image_processing::smoothstep;
 
@@ -339,7 +339,9 @@ impl<'a> Highlights<'a> {
             .camera
             .matrix
             .map(|row| row[0] * camera[0] + row[1] * camera[1] + row[2] * camera[2]);
-        fit_gamut(rgb, &self.camera.compression).map(|v| v.min(self.camera.clamp_limit))
+        // Colours outside the working gamut stay negative: the render's white balance
+        // goes back to camera RGB from here.
+        rgb.map(|v| v.min(self.camera.clamp_limit))
     }
 }
 
@@ -967,7 +969,14 @@ fn reduce_chroma_noise(buffer: &mut Rgb32FImage, amount: f32) {
                     let dg = -(luma[0] * dr + luma[2] * db) / luma[1];
                     let m = dr.min(dg).min(db);
                     let s = if lk + m < 0.0 { -lk / m } else { 1.0 };
-                    let apply = |v: f32, orig: f32| if lk > 0.0 { v.max(0.0) } else { orig };
+                    // The part of a colour outside the working gamut passes through untouched.
+                    let apply = |v: f32, orig: f32| {
+                        if lk > 0.0 {
+                            v.max(0.0) + orig.min(0.0)
+                        } else {
+                            orig
+                        }
+                    };
                     rgb[0][k] = apply(lk + dr * s, rgb[0][k]);
                     rgb[1][k] = apply(lk + dg * s, rgb[1][k]);
                     rgb[2][k] = apply(lk + db * s, rgb[2][k]);

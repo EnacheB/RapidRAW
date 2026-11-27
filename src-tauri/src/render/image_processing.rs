@@ -259,9 +259,9 @@ pub fn apply_cpu_default_raw_processing(image: &mut DynamicImage) {
     const CONTRAST: f32 = 1.28;
 
     f32_image.par_chunks_mut(3).for_each(|pixel_chunk| {
-        let r_gamma = pixel_chunk[0].powf(INV_GAMMA);
-        let g_gamma = pixel_chunk[1].powf(INV_GAMMA);
-        let b_gamma = pixel_chunk[2].powf(INV_GAMMA);
+        let r_gamma = pixel_chunk[0].max(0.0).powf(INV_GAMMA);
+        let g_gamma = pixel_chunk[1].max(0.0).powf(INV_GAMMA);
+        let b_gamma = pixel_chunk[2].max(0.0).powf(INV_GAMMA);
 
         let r_contrast = (r_gamma - 0.5) * CONTRAST + 0.5;
         let g_contrast = (g_gamma - 0.5) * CONTRAST + 0.5;

@@ -4,7 +4,7 @@ use crate::decode::demosaic::{Mosaic, white_level};
 use crate::decode::develop::{self, Camera, Finish};
 use crate::decode::hot_pixels::repair_hot_pixels;
 use crate::decode::white_balance::WhiteBalance;
-use crate::render::color_space::{GamutCompression, fit_gamut, gamut_limits, srgb_to_working};
+use crate::render::color_space::srgb_to_working;
 use crate::render::geometry::apply_orientation;
 use crate::render::image_processing::smoothstep;
 use anyhow::{Result, anyhow};
@@ -177,7 +177,6 @@ fn primary_color_matrix(raw_image: &RawImage) -> Option<&FlatColorMatrix> {
 
 struct CameraToWorking {
     matrix: [[f32; 4]; 3],
-    compression: [Option<GamutCompression>; 3],
 }
 
 impl CameraToWorking {
@@ -200,25 +199,19 @@ impl CameraToWorking {
             }
         }
 
-        Some(Self {
-            matrix,
-            compression: gamut_limits(&primaries).map(GamutCompression::new),
-        })
+        Some(Self { matrix })
     }
 
     #[inline]
     fn pixel<const N: usize>(&self, camera: &[f32; N]) -> [f32; 3] {
-        let rgb = self
-            .matrix
-            .map(|row| row.iter().zip(camera).map(|(m, c)| m * c).sum::<f32>());
-        fit_gamut(rgb, &self.compression)
+        self.matrix
+            .map(|row| row.iter().zip(camera).map(|(m, c)| m * c).sum::<f32>())
     }
 
     fn camera(&self, wb: [f32; 3], clamp_limit: f32) -> Camera {
         Camera {
             wb,
             matrix: self.matrix.map(|row| [row[0], row[1], row[2]]),
-            compression: self.compression,
             clamp_limit,
         }
     }

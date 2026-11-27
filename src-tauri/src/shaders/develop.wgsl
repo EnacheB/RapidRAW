@@ -5,7 +5,6 @@ struct Finish {
     wb: vec4<f32>,
     neutral: vec4<f32>,
     matrix: array<vec4<f32>, 3>,
-    comp: vec4<f32>,
     amounts: vec4<f32>,
     half: vec4<u32>,
     quarter: vec4<u32>,
@@ -277,7 +276,9 @@ fn to_output(p: vec3<f32>) -> vec3<f32> {
         F.matrix[1].x * c.x + F.matrix[1].y * c.y + F.matrix[1].z * c.z,
         F.matrix[2].x * c.x + F.matrix[2].y * c.y + F.matrix[2].z * c.z,
     );
-    return min(fit_gamut(rgb, F.comp.w, F.comp.xyz), vec3<f32>(F.wb.w));
+    // Colours outside the working gamut stay negative: the render's white balance goes
+    // back to camera RGB from here.
+    return min(rgb, vec3<f32>(F.wb.w));
 }
 
 fn source(o: vec2<i32>) -> vec2<i32> {
@@ -1065,7 +1066,8 @@ fn out_band(@builtin(global_invocation_id) id: vec3<u32>) {
         let m = min(min(dr, dg), db);
         let s = select(1.0, -lk / m, lk + m < 0.0);
         if (lk > 0.0) {
-            rgb = max(vec3<f32>(lk + dr * s, lk + dg * s, lk + db * s), vec3<f32>(0.0));
+            // The part of a colour outside the working gamut passes through untouched.
+            rgb = max(vec3<f32>(lk + dr * s, lk + dg * s, lk + db * s), vec3<f32>(0.0)) + min(rgb, vec3<f32>(0.0));
         }
     }
     let o = (id.y * F.dims.z + id.x) * 3u;

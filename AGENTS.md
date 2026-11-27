@@ -122,8 +122,16 @@ resolve any dependency on earlier `local` commits), push to `origin` and open th
 
 **Harnesses** (`src-tauri/examples/`) build with
 `cargo build --profile fast --example NAME` into `target/fast/examples/`.
-`render OUTDIR 'ADJUSTMENTS_JSON' imgs…` runs the full GPU pipeline to PNGs
-(`'{"toneMapper":"profile"}'` for the camera profile's look; `LONG_EDGE=` sets the size).
+`render OUTDIR 'ADJUSTMENTS_JSON' imgs…` (or `@FILE`) writes what an export of each
+image with those adjustments writes, byte for byte: it runs the export's own render
+path. The JSON is used as given, like the CLI export's `--adjustments` (no sidecar, no
+develop defaults, so the tone mapper is `basic` unless it says `"toneMapper":"agx"`).
+`LONG_EDGE=` resizes the long edge (default full size), `FORMAT=` is an export format
+(`png`, `jpg`, `tif` is 16-bit). A mask that cannot be built fails the render.
+To check it against the app's own export, run `RapidRAW export IMG --output OUT.png
+--format png --adjustments FILE` from a test build with `GDK_BACKEND=broadway
+BROADWAY_DISPLAY=:N` (after `broadwayd :N`), no `WAYLAND_DISPLAY`/`DISPLAY`, and
+isolated `XDG_*` dirs; no window opens on the desktop.
 
 **Face auto-exposure harness** (no GUI, ~70 ms/photo; writes before/after PNGs + JSON):
 ```sh

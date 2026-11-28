@@ -2438,6 +2438,8 @@
         "baselineExposureAmount": "Baseline Amount",
         "baselineExposureAmountDesc": "Exposure added to RAW files. darktable uses +0.7 EV.",
         "baselineExposureDesc": "Brightens RAW files by a fixed amount, or by the DNG BaselineExposure tag when present.",
+        "cameraLensCorrection": "Camera Lens Correction",
+        "cameraLensCorrectionDesc": "Straighten lens distortion in RAW files with the correction data the camera writes into each file (Sony), the same data it uses for its own JPEGs. While on, Lensfun skips distortion for those files. Vignetting and chromatic aberration are never applied from it: with lens compensation on, the camera already corrected them in the RAW, so Lensfun skips those too.",
         "cameraProfiles": "Camera Profiles",
         "cameraProfilesDesc": "Develop RAW colors with the camera's DNG camera profile (.dcp) instead of a generic matrix. Profiles are matched by camera model in the camera_profiles folder of the app data directory, then in RawTherapee's and ART's profile folders. Cameras with a profile also get a \"Profile\" tone mapper with its tone curve and look.",
         "captureSharpening": "Capture Sharpening",

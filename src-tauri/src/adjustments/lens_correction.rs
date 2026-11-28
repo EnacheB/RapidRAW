@@ -1,3 +1,4 @@
+use crate::decode::embedded_lens::{CameraCorrections, camera_corrections};
 use crate::library::file_ops::read_file_mapped;
 use crate::library::sidecars::parse_virtual_path;
 use fuzzy_matcher::FuzzyMatcher;
@@ -171,8 +172,27 @@ struct ResolvedLens {
     profile: LensProfile,
 }
 
+impl LensProfile {
+    /// This profile without the corrections the camera's own lens data already takes
+    /// care of (`embedded_lens`), so nothing is corrected twice.
+    fn without(mut self, camera: CameraCorrections) -> Self {
+        if camera.distortion {
+            self.distortion = None;
+        }
+        if camera.ca {
+            self.tca = None;
+        }
+        if camera.vignetting {
+            self.vignetting = None;
+        }
+        self
+    }
+}
+
 type ShotKey = (String, String, String, [Option<u32>; 3]);
-type ProfileKey = (ShotKey, Option<(String, String)>);
+/// The shot, the lens chosen for it (None: detected) and what the camera's own lens
+/// data already corrects.
+type ProfileKey = (ShotKey, Option<(String, String)>, CameraCorrections);
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Shot {
@@ -762,12 +782,28 @@ fn lens_selection(adjustments: &Value) -> Option<Option<(String, String)>> {
 fn resolve(path: &str, adjustments: &Value) -> Option<Arc<ResolvedLens>> {
     let selection = lens_selection(adjustments)?;
     let db = database()?;
-    let shot = shot_of(&source_key(path));
-    let key = (shot.key(), selection);
+    let source = source_key(path);
+    let shot = shot_of(&source);
+    let camera = camera_corrections(
+        std::path::Path::new(&source),
+        &crate::app::settings::cached_settings().unwrap_or_default(),
+    );
+    let key = (shot.key(), selection, camera);
     if let Some(cached) = profile_cache().lock().unwrap().get(&key) {
         return cached.clone();
     }
-    let resolved = db.resolve(&shot, &key.1).map(Arc::new);
+    let resolved = db.resolve(&shot, &key.1).map(|resolved| {
+        let profile = resolved.profile.without(camera);
+        Arc::new(ResolvedLens {
+            info: LensCorrectionInfo {
+                distortion: profile.distortion.is_some(),
+                tca: profile.tca.is_some(),
+                vignetting: profile.vignetting.is_some(),
+                ..resolved.info
+            },
+            profile,
+        })
+    });
     let mut cache = profile_cache().lock().unwrap();
     if cache.len() >= MAX_CACHED_PROFILES {
         cache.clear();

@@ -236,6 +236,11 @@ fn decode_base_image(
         }) {
             Ok(Ok((image, capture))) => {
                 record_embedded_preview(false);
+                let image = if crate::decode::embedded_lens::enabled(settings) {
+                    crate::decode::embedded_lens::apply(image, bytes)
+                } else {
+                    image
+                };
                 Ok((image, Some(capture)))
             }
             Ok(Err(e)) => {

@@ -732,6 +732,7 @@ export default function SettingsPanel({
     applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
     useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
     useCameraProfiles: appSettings?.useCameraProfiles ?? false,
+    cameraLensCorrection: appSettings?.cameraLensCorrection ?? true,
     removeHotPixels: appSettings?.removeHotPixels ?? true,
   });
   const [restartRequired, setRestartRequired] = useState(false);
@@ -873,6 +874,7 @@ export default function SettingsPanel({
       applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
       useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
       useCameraProfiles: appSettings?.useCameraProfiles ?? false,
+      cameraLensCorrection: appSettings?.cameraLensCorrection ?? true,
       removeHotPixels: appSettings?.removeHotPixels ?? true,
     });
     setRestartRequired(false);
@@ -900,7 +902,8 @@ export default function SettingsPanel({
         key === 'captureSharpening' ||
         key === 'applyPreprocessingToNonRaws' ||
         key === 'useAppleRaw9' ||
-        key === 'removeHotPixels'
+        key === 'removeHotPixels' ||
+        key === 'cameraLensCorrection'
       ) {
         await invoke('clear_image_caches');
       }
@@ -2376,6 +2379,18 @@ export default function SettingsPanel({
                           checked={processingSettings.useCameraProfiles}
                           id="camera-profiles-toggle"
                           onChange={(checked) => handleProcessingSettingChange('useCameraProfiles', checked)}
+                        />
+                      </SettingItem>
+
+                      <SettingItem
+                        inline
+                        label={t('settings.processing.preprocessing.cameraLensCorrection')}
+                        description={t('settings.processing.preprocessing.cameraLensCorrectionDesc')}
+                      >
+                        <Switch
+                          checked={processingSettings.cameraLensCorrection}
+                          id="camera-lens-correction-toggle"
+                          onChange={(checked) => handleProcessingSettingChange('cameraLensCorrection', checked)}
                         />
                       </SettingItem>
 

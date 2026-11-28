@@ -6,6 +6,7 @@ pub mod camera_colour;
 pub mod camera_profile;
 pub mod demosaic;
 pub mod develop;
+pub mod embedded_lens;
 pub mod formats;
 pub mod gpu_fallback;
 pub mod hdr_source;

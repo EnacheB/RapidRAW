@@ -807,6 +807,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub use_camera_profiles: Option<bool>,
     #[serde(default)]
+    pub camera_lens_correction: Option<bool>,
+    #[serde(default)]
     pub remove_hot_pixels: Option<bool>,
     #[serde(default)]
     pub exif_overlay: Option<String>,
@@ -1018,6 +1020,7 @@ impl Default for AppSettings {
             apply_preprocessing_to_non_raws: Some(false),
             use_apple_raw9: Some(false),
             use_camera_profiles: Some(false),
+            camera_lens_correction: Some(true),
             remove_hot_pixels: Some(true),
             exif_overlay: Some("off".to_string()),
             language: Some("en".to_string()),
@@ -1065,6 +1068,12 @@ static SETTINGS_CACHE: LazyLock<Mutex<Option<AppSettings>>> = LazyLock::new(|| M
 
 fn settings_cache() -> std::sync::MutexGuard<'static, Option<AppSettings>> {
     SETTINGS_CACHE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The settings as last loaded or saved, for code that has no app handle; None before
+/// the first load (and in harnesses).
+pub fn cached_settings() -> Option<AppSettings> {
+    settings_cache().clone()
 }
 
 #[tauri::command]

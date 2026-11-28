@@ -1334,6 +1334,10 @@
       "toggleFit": "Toggle 1:1 / Fit",
       "vc": "VC"
     },
+    "fastCull": {
+      "empty": "No photos to cull",
+      "hints": "← → step  ·  1–5 rate, Shift+P pick, X reject: each goes to the next  ·  Z or click: 100%  ·  Esc: grid  ·  Enter: edit"
+    },
     "filterExit": {
       "hiddenMultiple_one": "{{count}} images no longer match the filter",
       "hiddenMultiple_other": "{{count}} images no longer match the filter",
@@ -1580,6 +1584,7 @@
     },
     "viewMode": {
       "culling": "Culling View",
+      "fastCull": "Fast Cull View (camera JPEGs)",
       "grid": "Grid View",
       "list": "List View"
     }

@@ -10,6 +10,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { useEditorStore } from '../../store/useEditorStore';
 import { selectAiModelDownloadStatus, selectAiTaggingJob, useProcessStore } from '../../store/useProcessStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { useCullFullScreen } from '../../hooks/useLibraryActions';
 
 import { ImageFile } from '../../types/library';
 import { LibraryViewMode, ThumbnailAspectRatio, ThumbnailSize } from '../../types/settings';
@@ -121,6 +122,8 @@ export default function LibraryView({
     })),
   );
 
+  const isCullFullScreen = useCullFullScreen();
+
   const handleMainLibraryImportClick = useCallback(
     () => handleImportClick(currentFolderPath as string),
     [handleImportClick, currentFolderPath],
@@ -176,7 +179,7 @@ export default function LibraryView({
             onNavigateToCommunity={handleNavigateToCommunity}
           />
         )}
-        {rootPaths && rootPaths.length > 0 && (
+        {rootPaths && rootPaths.length > 0 && !isCullFullScreen && (
           <BottomBar
             isCopied={isCopied}
             isCopyDisabled={multiSelectedPaths.length === 0}

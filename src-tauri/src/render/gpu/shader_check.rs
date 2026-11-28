@@ -64,8 +64,10 @@ fn check(backend: &str) -> Result<String, CheckError> {
         pipelines: Default::default(),
         compute: Default::default(),
         motion_blur: Default::default(),
+        mips: Default::default(),
     };
 
+    crate::render::gpu::mips::warm(&context);
     GpuProcessor::new(context, 512, 512)
         .map_err(CheckError::Failed)?
         .warm_all_shaders();

@@ -24,6 +24,8 @@ export enum Invokes {
   CreateFolder = 'create_folder',
   CreateVirtualCopy = 'create_virtual_copy',
   CullImages = 'cull_images',
+  CullClose = 'cull_close',
+  CullShow = 'cull_show',
   DeleteFolder = 'delete_folder',
   DiscardAiJobs = 'discard_ai_jobs',
   DuplicateFile = 'duplicate_file',

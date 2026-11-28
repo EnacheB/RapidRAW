@@ -14,11 +14,14 @@ import {
   Users,
   LayoutGrid,
   Columns,
+  Zap,
   SlidersHorizontal,
   Rows3,
   X,
 } from 'lucide-react';
 import CullingView from './library/CullingView';
+import FastCullView from './library/FastCullView';
+import clsx from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import Button from '../ui/Button';
@@ -40,6 +43,7 @@ import { useLibraryStore } from '../../store/useLibraryStore';
 import { Job, useProcessStore } from '../../store/useProcessStore';
 import { useUIStore } from '../../store/useUIStore';
 import { useShortcut } from '../../hooks/useShortcuts';
+import { useCullFullScreen } from '../../hooks/useLibraryActions';
 import SettingsPanel from './SettingsPanel';
 
 import LibraryGrid from './library/LibraryGrid';
@@ -108,6 +112,11 @@ function DisplayModeSwitch({ displayMode, setDisplayMode, t }: DisplayModeSwitch
         Icon: Columns,
         tooltip: t('library.viewMode.culling', { defaultValue: 'Culling View' }),
       },
+      {
+        id: LibraryDisplayMode.FastCull,
+        Icon: Zap,
+        tooltip: t('library.viewMode.fastCull'),
+      },
     ],
     [t],
   );
@@ -116,7 +125,7 @@ function DisplayModeSwitch({ displayMode, setDisplayMode, t }: DisplayModeSwitch
   const safeIndex = selectedIndex >= 0 ? selectedIndex : 0;
 
   return (
-    <div className="flex items-center bg-surface p-1 rounded-lg border border-border-color/20 h-14 w-40 select-none">
+    <div className="flex items-center bg-surface p-1 rounded-lg border border-border-color/20 h-14 w-52 select-none">
       <div className="relative flex w-full h-full">
         <motion.div
           className="absolute top-0 bottom-0 z-0 bg-bg-primary rounded-md shadow-sm"
@@ -163,6 +172,7 @@ export default function MainLibrary(props: MainLibraryProps) {
   const { t } = useTranslation();
   const settingsShortcut = useShortcut('open_settings');
   const setUI = useUIStore((state) => state.setUI);
+  const isCullFullScreen = useCullFullScreen();
   const [appVersion, setAppVersion] = useState('');
   const [isUpdateAvailable, setIsUpdateAvailable] = useState(false);
   const [latestVersion, setLatestVersion] = useState('');
@@ -509,10 +519,25 @@ export default function MainLibrary(props: MainLibraryProps) {
     );
   }
 
+  // The fast Cull view shows its photo on the direct display, beneath this page, so its
+  // background has a hole there: every part around the photo paints its own.
+  const isCullDisplay =
+    libraryDisplayMode === LibraryDisplayMode.FastCull &&
+    props.imageList.length > 0 &&
+    props.appSettings?.useWgpuRenderer !== false;
+
   return (
-    <div className="relative z-20 flex-1 flex flex-col min-w-0 min-h-0 bg-bg-secondary rounded-lg overflow-visible">
+    <div
+      className={clsx(
+        'relative z-20 flex-1 flex flex-col min-w-0 min-h-0 rounded-lg overflow-visible',
+        !isCullDisplay && 'bg-bg-secondary',
+      )}
+    >
       <header
-        className="p-3 shrink-0 flex justify-between items-center border-b border-surface gap-4"
+        className={clsx(
+          'p-3 shrink-0 flex justify-between items-center border-b border-surface gap-4 bg-bg-secondary rounded-t-lg',
+          isCullFullScreen && 'hidden',
+        )}
         onMouseEnter={() => setIsProgressHovered(true)}
         onMouseLeave={() => setIsProgressHovered(false)}
       >
@@ -644,6 +669,8 @@ export default function MainLibrary(props: MainLibraryProps) {
       {props.imageList.length > 0 ? (
         libraryDisplayMode === LibraryDisplayMode.Cull ? (
           <CullingView {...props} />
+        ) : libraryDisplayMode === LibraryDisplayMode.FastCull ? (
+          <FastCullView {...props} setDisplayMode={setLibraryDisplayMode} />
         ) : (
           <LibraryGrid
             {...props}

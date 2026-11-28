@@ -1828,7 +1828,9 @@ export default function Editor({ onBackToLibrary, onContextMenu, onImageSelect, 
       if (shouldHide || isLayoutPending) {
         if (!shouldHide) return;
 
-        const hiddenTransform = `${state.path},hidden,${windowWidth},${windowHeight},-999999,-999999,1,1,${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')}`;
+        // Without the window size: hidden behind the library, the editor sends this once
+        // and stays silent, as the fast Cull view places its own photo on the display.
+        const hiddenTransform = `${state.path},hidden,-999999,-999999,1,1,${clipX},${clipY},${clipW},${clipH},${state.bgPrimary?.join(',')},${state.bgSecondary?.join(',')}`;
 
         if (lastWgpuTransformRef.current !== hiddenTransform && !isInvoking) {
           lastWgpuTransformRef.current = hiddenTransform;

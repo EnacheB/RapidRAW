@@ -1,4 +1,5 @@
 pub mod albums;
+pub mod cull_view;
 pub mod culling;
 pub mod file_ops;
 pub mod folders;

@@ -5,6 +5,7 @@ import throttle from 'lodash.throttle';
 import { useEditorStore } from '../store/useEditorStore';
 import { usableActivePanel, useUIStore } from '../store/useUIStore';
 import { useSettingsStore } from '../store/useSettingsStore';
+import { isCulling } from './useLibraryActions';
 import { useLibraryStore } from '../store/useLibraryStore';
 import {
   editorFramePending,
@@ -534,7 +535,11 @@ export function useImageProcessing(
       dragIdleTimer.current = setTimeout(() => {
         currentResRef.current = targetRes;
 
-        if (!isPlaying && !onlyClipSettingsChanged) applyAdjustments(renderAdjustments, false, targetRes);
+        // The editor stays mounted behind the library, where the fast Cull view owns the
+        // direct display; returning to the editor renders, as `activeView` is a dependency.
+        if (!isPlaying && !onlyClipSettingsChanged && !isCulling()) {
+          applyAdjustments(renderAdjustments, false, targetRes);
+        }
 
         const prev = prevAdjustmentsRef.current;
 

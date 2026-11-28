@@ -648,17 +648,12 @@ export const useUIStore = create<UIState>((set, get) => ({
 
   toggleFullScreen: () => {
     const { isFullScreen } = get();
-    const { zoom, selectedImage } = useEditorStore.getState();
+    const { zoom } = useEditorStore.getState();
 
     const isNotFitToScreen = Math.abs(zoom - 1) > 0.01;
     set({ isInstantTransition: isNotFitToScreen });
 
-    if (isFullScreen) {
-      set({ isFullScreen: false });
-    } else {
-      if (!selectedImage) return;
-      set({ isFullScreen: true });
-    }
+    set({ isFullScreen: !isFullScreen });
 
     if (isNotFitToScreen) {
       setTimeout(() => set({ isInstantTransition: false }), 100);

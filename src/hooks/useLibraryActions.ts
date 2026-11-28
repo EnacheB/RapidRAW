@@ -8,7 +8,7 @@ import { useUIStore } from '../store/useUIStore';
 import { isProjectPath, photoEditorImage, videoKind } from '../store/videoIntegration';
 import { Invokes } from '../types/invokes';
 import { ImageFile, ImageFlag, AlbumItem, Album, AlbumGroup, type FolderNode } from '../types/library';
-import { LibraryViewMode } from '../types/settings';
+import { LibraryDisplayMode, LibraryViewMode } from '../types/settings';
 import { globalImageCache } from '../utils/ImageLRUCache';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { computeSortedLibrary } from './useSortedLibrary';
@@ -147,7 +147,8 @@ const showFilterExitToast = (
       libraryActivePath: activePath,
       selectionAnchorPath: activePath,
     });
-    useUIStore.getState().imageSelectHandler?.(activePath, useUIStore.getState().activeView === 'editor');
+    if (!isCulling())
+      useUIStore.getState().imageSelectHandler?.(activePath, useUIStore.getState().activeView === 'editor');
   };
 
   const content = createElement(ActionToast, {
@@ -166,6 +167,18 @@ const showFilterExitToast = (
   } else {
     toast(content, { toastId: FILTER_EXIT_TOAST_ID });
   }
+};
+
+// The fast Cull view: a star key there always sets the rating, and every rating or flag moves on.
+export const isCulling = () =>
+  useUIStore.getState().activeView === 'library' &&
+  useSettingsStore.getState().appSettings?.libraryDisplayMode === LibraryDisplayMode.FastCull;
+
+// F there leaves only the photo and the strip.
+export const useCullFullScreen = () => {
+  const inLibrary = useUIStore((s) => s.isFullScreen && s.activeView === 'library');
+  const fastCull = useSettingsStore((s) => s.appSettings?.libraryDisplayMode === LibraryDisplayMode.FastCull);
+  return inLibrary && fastCull;
 };
 
 const applyWithAutoAdvance = (changedPaths: string[], undoable: boolean, applyChange: () => void) => {
@@ -188,26 +201,31 @@ const applyWithAutoAdvance = (changedPaths: string[], undoable: boolean, applyCh
 
   const visible = new Set(after.map((img) => img.path));
   const activeIndex = before.findIndex((img) => img.path === activePath);
-  if (activeIndex === -1 || visible.has(activePath)) return;
+  const culling = isCulling();
+  if (activeIndex === -1 || (visible.has(activePath) && !culling)) return;
 
   if (snapshot) {
     const changed = new Set(changedPaths);
     const hiddenCount = before.filter((img) => changed.has(img.path) && !visible.has(img.path)).length;
-    showFilterExitToast(activePath, hiddenCount, snapshot, multiSelectedPaths);
+    // The fast Cull view moves on from photos that still match the filter: nothing to undo then.
+    if (hiddenCount > 0) showFilterExitToast(activePath, hiddenCount, snapshot, multiSelectedPaths);
   }
 
   const next =
     before.slice(activeIndex + 1).find((img) => visible.has(img.path)) ??
-    before
-      .slice(0, activeIndex)
-      .reverse()
-      .find((img) => visible.has(img.path));
+    (visible.has(activePath)
+      ? undefined
+      : before
+          .slice(0, activeIndex)
+          .reverse()
+          .find((img) => visible.has(img.path)));
 
   if (next) {
     useLibraryStore
       .getState()
       .setLibrary({ libraryActivePath: next.path, multiSelectedPaths: [next.path], selectionAnchorPath: next.path });
-    useUIStore.getState().imageSelectHandler?.(next.path, activeView === 'editor');
+    // The fast Cull view shows the photo itself; loading it for the editor would only slow it.
+    if (!culling) useUIStore.getState().imageSelectHandler?.(next.path, activeView === 'editor');
   } else if (activeView === 'library') {
     clearLibrarySelection();
   }
@@ -222,7 +240,7 @@ export function useLibraryActions(handleImageSelect?: (path: string, openInEdito
 
     const isRejected = getImageFlag(imageList, selectedPaths[0]) === ImageFlag.Reject;
     const currentRating = imageRatings[selectedPaths[0]] || 0;
-    const finalRating = newRating === currentRating && !isRejected ? 0 : newRating;
+    const finalRating = newRating === currentRating && !isRejected && !isCulling() ? 0 : newRating;
 
     applyWithAutoAdvance(pathsToRate, true, () =>
       setLibrary((state) => {

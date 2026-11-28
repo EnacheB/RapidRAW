@@ -62,6 +62,12 @@ fn vs_main(@builtin(vertex_index) id: u32) -> VertexOutput {
     return out;
 }
 
+// Draws `layer` at `uv`. For a picture with mips (the Cull view's full-size photos), read
+// the finest mip that is at most twice the size on screen, where a screen pixel covers
+// `footprint` (1 to 2) texels. A bilinear tap averages a 1-texel box, so two taps per
+// axis, set (footprint - 1) / 2 texels apart from the centre, average the pixel's whole
+// footprint: zoomed-out views are neither blurry nor aliased, and 1:1 stays exact. A
+// picture without mips (the editor's render) takes the same path with its one level.
 fn sample_layer(layer: texture_2d<f32>, uv: vec2<f32>, image_size: vec2<f32>, texture_size: vec2<f32>) -> vec4<f32> {
     let adjusted_uv = uv * (image_size / texture_size);
     let half_texel = vec2<f32>(0.5, 0.5) / texture_size;
@@ -75,10 +81,24 @@ fn sample_layer(layer: texture_2d<f32>, uv: vec2<f32>, image_size: vec2<f32>, te
 
         let clamped_nearest = clamp(nearest_uv, min_uv, max_uv);
         return textureSampleLevel(layer, samp, clamped_nearest, 0.0);
-    } else {
-        let clamped_uv = clamp(adjusted_uv, min_uv, max_uv);
-        return textureSampleLevel(layer, samp, clamped_uv, 0.0);
     }
+
+    let texels_per_pixel = max(image_size.x / transform.rect.z, image_size.y / transform.rect.w);
+    let level = min(floor(log2(max(texels_per_pixel, 1.0))), f32(textureNumLevels(layer) - 1u));
+    let level_texel = exp2(level);
+    let footprint = max(texels_per_pixel / level_texel, 1.0);
+    let offset = (footprint - 1.0) / (2.0 * footprint) / transform.rect.zw * (image_size / texture_size);
+    // Stay half a texel of this mip inside the picture, so nothing beyond it blends in.
+    let low = min_uv * level_texel;
+    let high = max(max_uv - half_texel * (level_texel - 1.0), low);
+    var color = vec4<f32>(0.0);
+    for (var y = -1.0; y <= 1.0; y += 2.0) {
+        for (var x = -1.0; x <= 1.0; x += 2.0) {
+            let tap = clamp(adjusted_uv + vec2<f32>(x, y) * offset, low, high);
+            color += textureSampleLevel(layer, samp, tap, level);
+        }
+    }
+    return color / 4.0;
 }
 
 fn frame_to_linear(encoded: vec3<f32>) -> vec3<f32> {

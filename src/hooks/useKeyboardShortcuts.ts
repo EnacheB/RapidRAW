@@ -17,7 +17,7 @@ import {
 } from '../store/useUIStore';
 import { useProcessStore } from '../store/useProcessStore';
 import { applyCrop, cancelCrop, useEditorActions } from './useEditorActions';
-import { useLibraryActions } from './useLibraryActions';
+import { isCulling, useLibraryActions } from './useLibraryActions';
 import { getDevicePixelRatio } from '../utils/displayScale';
 import {
   blocksPhotoAction,
@@ -359,7 +359,7 @@ export const useKeyboardShortcuts = ({
         },
       },
       toggle_fullscreen: {
-        shouldFire: (s: any) => !!s.editor.selectedImage,
+        shouldFire: (s: any) => !!s.editor.selectedImage || isCulling(),
         execute: (e: any, s: any) => {
           e.preventDefault();
           s.ui.toggleFullScreen();
@@ -768,7 +768,8 @@ export const useKeyboardShortcuts = ({
           if (!activePath || sortedListRef.current.length === 0) return;
           const selectPath = (path: string) => {
             s.library.setLibrary({ libraryActivePath: path, multiSelectedPaths: [path] });
-            handleImageSelect(path, false);
+            // The fast Cull view shows the photo itself; loading it for the editor would only slow it.
+            if (!isCulling()) handleImageSelect(path, false);
           };
           const isVertical = e.code === 'ArrowUp' || e.code === 'ArrowDown';
           const isNext = e.code === 'ArrowRight' || e.code === 'ArrowDown';

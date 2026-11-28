@@ -226,6 +226,7 @@ pub fn headless_gpu_context() -> Result<GpuContext, String> {
         pipelines: Arc::new(OnceLock::new()),
         compute: Arc::new(OnceLock::new()),
         motion_blur: Arc::new(OnceLock::new()),
+        mips: Default::default(),
     };
     Ok(HEADLESS_CONTEXT.get_or_init(|| context).clone())
 }
@@ -382,6 +383,7 @@ pub fn get_or_init_gpu_context(
         pipelines: Arc::new(std::sync::OnceLock::new()),
         compute: Arc::new(std::sync::OnceLock::new()),
         motion_blur: Arc::new(std::sync::OnceLock::new()),
+        mips: Default::default(),
     };
     if !new_context.shares_one_gl_context() {
         let warm = new_context.clone();
@@ -409,6 +411,7 @@ pub struct GpuContext {
     pub pipelines: Arc<OnceLock<Arc<GpuPipelines>>>,
     pub compute: Arc<OnceLock<crate::render::gpu::compute::ComputePipelines>>,
     pub motion_blur: Arc<OnceLock<crate::effects::motion_blur::MotionBlurPipelines>>,
+    pub mips: crate::render::gpu::mips::MipPipelines,
 }
 
 impl GpuContext {

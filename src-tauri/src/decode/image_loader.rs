@@ -394,17 +394,21 @@ fn largest_tiff_jpeg_preview(buf: &[u8]) -> Option<DynamicImage> {
 
 pub fn tiff_embedded_preview(bytes: &[u8]) -> Option<DynamicImage> {
     let img = largest_tiff_jpeg_preview(bytes)?;
+    Some(orient_by_exif(img, bytes))
+}
 
+/// `img`, decoded from the file `bytes`, turned upright by the file's EXIF orientation.
+pub fn orient_by_exif(img: DynamicImage, bytes: &[u8]) -> DynamicImage {
     let orientation = exif_processing::read_exif(bytes).and_then(|exif| {
         exif.get_field(Tag::Orientation, exif::In::PRIMARY)?
             .value
             .get_uint(0)
     });
 
-    Some(match orientation {
+    match orientation {
         Some(o) if o > 1 => apply_orientation(img, Orientation::from_u16(o as u16)),
         _ => img,
-    })
+    }
 }
 
 fn embedded_preview_fallback(bytes: &[u8]) -> Option<DynamicImage> {

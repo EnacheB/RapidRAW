@@ -102,7 +102,7 @@ import './i18n';
 
 import { Invokes } from './types/invokes';
 import { ImageFile } from './types/library';
-import { LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from './types/settings';
+import { LibraryDisplayMode, LibraryViewMode, Theme, ThumbnailSize, ThumbnailAspectRatio } from './types/settings';
 import { Panel, PanelRegion } from './types/ui';
 
 import ImageProcessingManager from './components/managers/ImageProcessingManager';
@@ -982,7 +982,9 @@ function App() {
 
   const shouldHideFolderTree = useCompactPanels || useWidePanels;
   const isWgpuActive =
-    activeView === 'editor' && appSettings?.useWgpuRenderer !== false && !!selectedImage && wgpuPhase === 'live';
+    appSettings?.useWgpuRenderer !== false &&
+    ((activeView === 'editor' && !!selectedImage && wgpuPhase === 'live') ||
+      (activeView === 'library' && appSettings?.libraryDisplayMode === LibraryDisplayMode.FastCull));
   const useMacWindowShell = osPlatform === 'macos' && !appSettings?.decorations && !isWindowFullScreen && !isFullScreen;
 
   const layoutSensors = useSensors(useSensor(PointerSensor, LAYOUT_SENSOR_OPTIONS));

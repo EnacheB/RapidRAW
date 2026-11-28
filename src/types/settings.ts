@@ -203,6 +203,7 @@ export enum LibraryViewMode {
 export enum LibraryDisplayMode {
   Grid = 'grid',
   Cull = 'cull',
+  FastCull = 'fastCull',
   List = 'list',
 }
 

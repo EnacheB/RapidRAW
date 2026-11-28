@@ -1,19 +1,22 @@
 use crate::decode::baseline_exposure::RawExposure;
-use crate::decode::camera_colour::CameraMatrices;
+use crate::decode::camera_colour::{CameraColour, CameraMatrices};
+use crate::decode::camera_profile::{CameraProfile, ProfileColour};
 use crate::decode::formats::is_raw_file;
 use crate::decode::white_balance::WhiteBalance;
 
 use crate::library::file_ops::read_file_mapped;
 use crate::library::sidecars::parse_virtual_path;
+use crate::render::options::RenderOptions;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
 type Fingerprint = Option<(u64, Option<SystemTime>)>;
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AsShot {
     pub white_balance: WhiteBalance,
     pub exposure: RawExposure,
@@ -21,6 +24,9 @@ pub struct AsShot {
     /// A RAW decoded to camera RGB (three-colour mosaics): what the white balance stage
     /// goes back to.
     pub camera: Option<CameraMatrices>,
+    /// The DNG camera profile for this camera, found whether or not the setting uses it.
+    #[serde(skip)]
+    pub profile: Option<Arc<CameraProfile>>,
 }
 
 impl AsShot {
@@ -30,6 +36,22 @@ impl AsShot {
             exposure: RawExposure::default(),
             source_peak: 1.0,
             camera: None,
+            profile: None,
+        }
+    }
+
+    /// The profile a render with `render` options uses (for its HueSatMap and look).
+    pub fn render_profile(&self, render: &RenderOptions) -> Option<Arc<CameraProfile>> {
+        self.profile.clone().filter(|_| render.camera_profiles)
+    }
+
+    /// The camera's colour for the white balance stage: through its DNG profile when
+    /// `use_profile` and there is one, else the generic matrices.
+    pub fn camera_colour(&self, use_profile: bool) -> Option<Box<dyn CameraColour + '_>> {
+        let camera = self.camera.as_ref()?;
+        match self.profile.as_deref().filter(|_| use_profile) {
+            Some(profile) => Some(Box::new(ProfileColour { camera, profile })),
+            None => Some(Box::new(*camera)),
         }
     }
 }
@@ -96,7 +118,7 @@ fn update(path: &str, change: impl FnOnce(Option<AsShot>) -> AsShot) {
     let cached = cache
         .get(&source_path)
         .filter(|(cached_fingerprint, _)| *cached_fingerprint == fingerprint)
-        .map(|(_, as_shot)| *as_shot);
+        .map(|(_, as_shot)| as_shot.clone());
     cache.insert(source_path, (fingerprint, change(cached)));
 }
 
@@ -107,7 +129,7 @@ fn cached_or_read(path: &str, read: impl FnOnce(&str) -> Option<AsShot>) -> AsSh
     if let Some((cached_fingerprint, cached)) = as_shot_cache().lock().unwrap().get(&source_path)
         && *cached_fingerprint == fingerprint
     {
-        return *cached;
+        return cached.clone();
     }
 
     let as_shot = read(&source_path).unwrap_or_else(AsShot::reference);
@@ -115,6 +137,6 @@ fn cached_or_read(path: &str, read: impl FnOnce(&str) -> Option<AsShot>) -> AsSh
     as_shot_cache()
         .lock()
         .unwrap()
-        .insert(source_path, (fingerprint, as_shot));
+        .insert(source_path, (fingerprint, as_shot.clone()));
     as_shot
 }

@@ -302,7 +302,7 @@ pub fn calculate_auto_adjustments(
 
     let render = resolve_render_options_from_handle(&app_handle, loaded_image.is_raw);
     let exposure =
-        effective_baseline_exposure(&js_adjustments, loaded_image.as_shot, render.baseline);
+        effective_baseline_exposure(&js_adjustments, &loaded_image.as_shot, render.baseline);
     let results = perform_auto_analysis(&loaded_image.image, exposure);
 
     Ok(auto_results_to_json(&results, mode.unwrap_or_default()))

@@ -10,7 +10,9 @@
         "agx": "AgX",
         "agxDesc": "필름 같은 톤 매핑",
         "basic": "기본",
-        "basicDesc": "표준 톤 매핑"
+        "basicDesc": "표준 톤 매핑",
+        "profile": "프로파일",
+        "profileDesc": "카메라 프로파일"
       },
       "reset": "초기화",
       "shadows": "섀도우",
@@ -2436,6 +2438,8 @@
         "baselineExposureAmount": "기본량",
         "baselineExposureAmountDesc": "RAW 파일에 더하는 노출입니다. darktable은 +0.7 EV를 사용합니다.",
         "baselineExposureDesc": "RAW 파일을 일정량 밝힙니다. DNG BaselineExposure 태그가 있으면 그 값을 사용합니다.",
+        "cameraProfiles": "카메라 프로파일",
+        "cameraProfilesDesc": "일반 매트릭스 대신 카메라의 DNG 카메라 프로파일(.dcp)로 RAW 파일의 색상을 현상합니다. 프로파일은 카메라 모델명으로 앱 데이터 디렉터리의 camera_profiles 폴더에서 먼저 찾고, 그다음 RawTherapee와 ART의 프로파일 폴더에서 찾습니다. 프로파일이 있는 카메라에서는 해당 톤 커브와 룩을 적용하는 \"프로파일\" 톤 매퍼도 사용할 수 있습니다.",
         "captureSharpening": "캡처 샤프닝",
         "captureSharpeningDesc": "RAW 파일에서 렌즈, 센서, 디모자이킹으로 손실된 미세한 디테일을 복원합니다.",
         "colorNr": "기본 색상 노이즈 감소",

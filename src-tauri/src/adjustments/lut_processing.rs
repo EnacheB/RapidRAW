@@ -841,6 +841,7 @@ fn render_lut_swatch(
     state: &State<AppState>,
     source: &crate::render::source::RenderSource,
     adjustments: AllAdjustments,
+    camera_profile: Option<std::sync::Arc<crate::decode::camera_profile::CameraProfile>>,
     lut_path: &str,
 ) -> Option<String> {
     let lut = get_swatch_lut(state, lut_path).ok()?;
@@ -853,6 +854,7 @@ fn render_lut_swatch(
             mask_bitmaps: &[],
             mask_cache_key: None,
             lut: Some(lut),
+            camera_profile,
             roi: None,
             hsl_probe: false,
             motion_blur: Default::default(),
@@ -918,12 +920,18 @@ pub async fn generate_lut_previews(
             let swatch_adjustments = get_all_adjustments_from_json(
                 &swatch_lut_json,
                 is_raw,
-                loaded_image.as_shot,
+                &loaded_image.as_shot,
                 render,
             );
 
-            let thumb =
-                render_lut_swatch(&context, &state, &source, swatch_adjustments, &request.path);
+            let thumb = render_lut_swatch(
+                &context,
+                &state,
+                &source,
+                swatch_adjustments,
+                loaded_image.as_shot.render_profile(&render),
+                &request.path,
+            );
             on_preview
                 .send(LutPreview {
                     path: request.path,
@@ -968,7 +976,7 @@ pub fn export_adjustments_as_lut(
         ..resolve_render_options_from_handle(app_handle, false)
     };
     let mut all_adjustments =
-        get_all_adjustments_from_json(js_adjustments, false, as_shot(source_path_str), render);
+        get_all_adjustments_from_json(js_adjustments, false, &as_shot(source_path_str), render);
 
     all_adjustments.global.show_clipping = 0;
     all_adjustments.global.vignette_amount = 0.0;
@@ -999,6 +1007,7 @@ pub fn export_adjustments_as_lut(
             mask_bitmaps: &[],
             mask_cache_key: None,
             lut,
+            camera_profile: None,
             roi: None,
             hsl_probe: false,
             motion_blur: Default::default(),

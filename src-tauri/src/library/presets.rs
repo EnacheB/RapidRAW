@@ -122,7 +122,7 @@ pub async fn generate_preset_preview(
 
         let render = resolve_render_options_from_handle(&app_handle, is_raw);
         let mut all_adjustments =
-            get_all_adjustments_from_json(&js_adjustments, is_raw, loaded_image.as_shot, render);
+            get_all_adjustments_from_json(&js_adjustments, is_raw, &loaded_image.as_shot, render);
         all_adjustments.global.show_clipping = 0;
         let lut_path = js_adjustments["lutPath"].as_str();
         let lut = lut_path
@@ -137,6 +137,7 @@ pub async fn generate_preset_preview(
                 mask_bitmaps: &mask_bitmaps,
                 mask_cache_key: None,
                 lut,
+                camera_profile: loaded_image.as_shot.render_profile(&render),
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(
@@ -325,7 +326,7 @@ pub async fn generate_all_community_previews(
 
                 let render = resolve_render_options_from_handle(&app_handle, *is_raw);
                 let all_adjustments =
-                    get_all_adjustments_from_json(&scaled_adjustments, *is_raw, *as_shot, render);
+                    get_all_adjustments_from_json(&scaled_adjustments, *is_raw, as_shot, render);
                 let lut_path = js_adjustments["lutPath"].as_str();
                 let lut = lut_path.and_then(|p| {
                     crate::adjustments::lut_processing::get_or_load_lut(&state, p).ok()
@@ -341,6 +342,7 @@ pub async fn generate_all_community_previews(
                             mask_bitmaps: &mask_bitmaps,
                             mask_cache_key: None,
                             lut,
+                            camera_profile: as_shot.render_profile(&render),
                             roi: None,
                             hsl_probe: false,
                             motion_blur: crate::effects::motion_blur::MotionBlurs::new(

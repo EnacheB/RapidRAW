@@ -160,7 +160,7 @@ impl Record {
 
     fn remember(&self) {
         for (frame, shot) in self.frames.iter().zip(&self.shots) {
-            as_shot::remember(frame, shot.as_shot);
+            as_shot::remember(frame, shot.as_shot.clone());
             remember_shot(frame, shot.lens.clone());
         }
     }

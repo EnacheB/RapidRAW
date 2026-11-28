@@ -177,9 +177,9 @@ pub fn is_image_edited(
         non_raw_tonemapper_override: tonemapper_override,
         ..RenderOptions::default()
     };
-    let current_adj = get_all_adjustments_from_json(adj, is_raw, reference, render);
+    let current_adj = get_all_adjustments_from_json(adj, is_raw, &reference, render);
     let default_adj =
-        get_all_adjustments_from_json(&develop_defaults_json, is_raw, reference, render);
+        get_all_adjustments_from_json(&develop_defaults_json, is_raw, &reference, render);
 
     bytemuck::bytes_of(&current_adj) != bytemuck::bytes_of(&default_adj)
 }

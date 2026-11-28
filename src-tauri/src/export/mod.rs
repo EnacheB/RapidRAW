@@ -110,11 +110,12 @@ fn process_image_for_export_pipeline(
     let lut_path = js_adjustments["lutPath"].as_str();
     let lut = lut_path.and_then(|p| get_or_load_lut(state, p).ok());
 
+    let source_as_shot = as_shot(path);
     renders
         .iter()
         .map(|(render, output_precision)| {
             let mut all_adjustments =
-                get_all_adjustments_from_json(js_adjustments, is_raw, as_shot(path), *render);
+                get_all_adjustments_from_json(js_adjustments, is_raw, &source_as_shot, *render);
             all_adjustments.global.show_clipping = 0;
 
             process_and_get_dynamic_image_with_precision(
@@ -126,6 +127,7 @@ fn process_image_for_export_pipeline(
                     mask_bitmaps: &mask_bitmaps,
                     mask_cache_key: None,
                     lut: lut.clone(),
+                    camera_profile: source_as_shot.render_profile(render),
                     roi: None,
                     hsl_probe: false,
                     motion_blur: crate::effects::motion_blur::MotionBlurs::new(

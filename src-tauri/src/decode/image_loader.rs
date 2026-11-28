@@ -1710,11 +1710,12 @@ pub async fn load_image(
 
     let (orig_width, orig_height) = pristine_arc.dimensions();
     let as_shot = crate::decode::as_shot::as_shot(&source_path_str);
+    let as_shot_white_balance = as_shot.white_balance;
     if is_raw {
         log::info!(
             "Baseline exposure for '{}': {:+.2} EV (DNG baseline {:+.2} EV, highlight preservation {:+.2} EV)",
             source_path_str,
-            effective_baseline_exposure(&metadata.adjustments, as_shot, baseline_options),
+            effective_baseline_exposure(&metadata.adjustments, &as_shot, baseline_options),
             as_shot.exposure.dng_baseline.unwrap_or(0.0),
             as_shot.exposure.highlight_preservation
         );
@@ -1739,7 +1740,7 @@ pub async fn load_image(
         metadata,
         exif: exif_data,
         is_raw,
-        as_shot_white_balance: as_shot.white_balance,
+        as_shot_white_balance: as_shot_white_balance,
         is_embedded_preview: is_embedded_preview(&source_path_str),
     })
 }

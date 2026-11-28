@@ -1,12 +1,11 @@
 use crate::decode::as_shot::AsShot;
-use crate::decode::camera_colour::CameraColour;
 use crate::decode::white_balance::{self, WhiteBalance};
 use crate::masks::generation::MaskDefinition;
 use crate::render::adjustment_utils::{effective_baseline_exposure, is_tool_active};
 use crate::render::color_space::{
     OutputTransform, TransferCurve, compression_uniform, srgb_decode, working_to_srgb,
 };
-use crate::render::options::RenderOptions;
+use crate::render::options::{RenderOptions, tonemapper_mode};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -149,7 +148,9 @@ pub struct GlobalAdjustments {
     pub wb_matrix: GpuMat3,
 
     pub source_peak: f32,
-    _pad_cg2: f32,
+    /// For the white balance pass too: the first calibration's share of the camera
+    /// profile's HueSatMap for the render's white; below zero, no HueSatMap applies.
+    pub wb_hue_sat_weight: f32,
     _pad_cg3: f32,
     _pad_cg4: f32,
     pub color_grading_shadows: ColorGradeSettings,
@@ -550,6 +551,7 @@ fn get_global_adjustments_from_json(
     is_raw: bool,
     white_balance_gains: [f32; 3],
     white_balance_matrix: GpuMat3,
+    white_balance_hue_sat_weight: f32,
     baseline_exposure: f32,
     render: RenderOptions,
     source_peak: f32,
@@ -787,8 +789,7 @@ fn get_global_adjustments_from_json(
         has_lut,
         lut_intensity,
 
-        tonemapper_mode: tonemapper_override
-            .unwrap_or_else(|| if tone_mapper == "agx" { 1 } else { 0 }),
+        tonemapper_mode: tonemapper_override.unwrap_or_else(|| tonemapper_mode(tone_mapper)),
         lut_is_scene_referred,
         vignette_center_x: get_val("vignette", "vignetteCenterX", 1.0, Some(0.5)),
         vignette_center_y: get_val("vignette", "vignetteCenterY", 1.0, Some(0.5)),
@@ -813,7 +814,7 @@ fn get_global_adjustments_from_json(
         wb_matrix: white_balance_matrix,
 
         source_peak,
-        _pad_cg2: 0.0,
+        wb_hue_sat_weight: white_balance_hue_sat_weight,
         _pad_cg3: 0.0,
         _pad_cg4: 0.0,
         color_grading_shadows: if color_grading_visible {
@@ -1044,7 +1045,7 @@ fn get_mask_adjustments_from_json(
 pub fn get_all_adjustments_from_json(
     js_adjustments: &serde_json::Value,
     is_raw: bool,
-    as_shot: AsShot,
+    as_shot: &AsShot,
     render: RenderOptions,
 ) -> AllAdjustments {
     let (is_raw, as_shot, render) =
@@ -1053,11 +1054,12 @@ pub fn get_all_adjustments_from_json(
             let tonemapper_override = render.non_raw_tonemapper_override;
             (
                 false,
-                AsShot {
+                &AsShot {
                     exposure,
                     // A negative conversion leaves no camera RGB to balance.
                     camera: None,
-                    ..as_shot
+                    profile: None,
+                    ..as_shot.clone()
                 },
                 RenderOptions {
                     tonemapper_override,
@@ -1076,21 +1078,28 @@ pub fn get_all_adjustments_from_json(
     // camera RGB; every other image, and any RAW whose camera can't make the target
     // grey, adapts in LMS. Masks adapt with LMS log gains in the shader, on top of it:
     // the shader's own global gains stay zero.
-    let white_balance_matrix: GpuMat3 = match as_shot
-        .camera
-        .and_then(|camera| camera.white_balance(as_shot.white_balance, target_white_balance))
-    {
-        Some(matrix) => matrix.as_mat3().into(),
-        None if target_white_balance == as_shot.white_balance => GpuMat3::default(),
-        None => white_balance::adaptation_matrix(as_shot.white_balance, target_white_balance)
-            .as_mat3()
-            .into(),
+    let white_move = as_shot
+        .camera_colour(render.camera_profiles)
+        .and_then(|camera| camera.white_balance(as_shot.white_balance, target_white_balance));
+    let (white_balance_matrix, white_balance_hue_sat_weight) = match white_move {
+        Some(white_move) => (
+            white_move.matrix.as_mat3().into(),
+            white_move.hue_sat_weight.unwrap_or(-1.0),
+        ),
+        None if target_white_balance == as_shot.white_balance => (GpuMat3::default(), -1.0),
+        None => (
+            white_balance::adaptation_matrix(as_shot.white_balance, target_white_balance)
+                .as_mat3()
+                .into(),
+            -1.0,
+        ),
     };
     let global = get_global_adjustments_from_json(
         js_adjustments,
         is_raw,
         [0.0; 3],
         white_balance_matrix,
+        white_balance_hue_sat_weight,
         effective_baseline_exposure(js_adjustments, as_shot, render.baseline),
         render,
         as_shot.source_peak,

@@ -8,7 +8,9 @@ use wgpu::util::{DeviceExt, TextureDataOrder};
 
 use crate::adjustments::lut_processing::Lut;
 use crate::app::state::{AnalyticsConfig, AnalyticsJob, GpuImageEntry};
+use crate::decode::camera_profile::CameraProfile;
 use crate::render::analytics::{AnalyticsFrame, AnalyticsPixels};
+use crate::render::camera_profile::HueSatTables;
 use crate::render::gpu::context::GpuContext;
 use crate::render::gpu::pipelines::{
     ALL_SHADER_FEATURES, GpuPipelines, HighPrecisionPipeline, output_shader_source, shader_features,
@@ -50,6 +52,9 @@ pub struct RenderRequest<'a> {
     pub mask_bitmaps: &'a [ImageBuffer<Luma<u8>, Vec<u8>>],
     pub mask_cache_key: Option<u64>,
     pub lut: Option<Arc<Lut>>,
+    /// The camera profile the "Profile" tone mapper renders with, and whose HueSatMap
+    /// the white balance stage applies (when the adjustments' weight says so).
+    pub camera_profile: Option<Arc<CameraProfile>>,
     pub roi: Option<Roi>,
     pub hsl_probe: bool,
     pub motion_blur: crate::effects::motion_blur::MotionBlurs,
@@ -252,6 +257,7 @@ pub struct GpuProcessor {
     white_balance_cache: std::sync::Mutex<Vec<(u64, u64, Arc<GpuImageEntry>)>>,
     motion_grain: std::sync::Mutex<Vec<(u64, f32)>>,
     lut_cache: std::sync::Mutex<Option<LutCache>>,
+    camera_profile_cache: std::sync::Mutex<Option<CameraProfileCache>>,
     ping_pong_view: wgpu::TextureView,
     sharpness_blur_view: wgpu::TextureView,
     blur_source: std::sync::Mutex<Option<(u64, BlurParams)>>,
@@ -452,6 +458,12 @@ struct MaskCache {
     view: wgpu::TextureView,
 }
 
+struct CameraProfileCache {
+    profile: Arc<CameraProfile>,
+    buffer: wgpu::Buffer,
+    hue_sat_map: Option<HueSatTables>,
+}
+
 struct LutCache {
     lut: Arc<Lut>,
     view: wgpu::TextureView,
@@ -565,6 +577,7 @@ impl GpuProcessor {
             white_balance_cache: std::sync::Mutex::new(Vec::new()),
             motion_grain: std::sync::Mutex::new(Vec::new()),
             lut_cache: std::sync::Mutex::new(None),
+            camera_profile_cache: std::sync::Mutex::new(None),
             ping_pong_view,
             sharpness_blur_view,
             blur_source: std::sync::Mutex::new(None),
@@ -1343,6 +1356,38 @@ impl GpuProcessor {
         (view, sampler)
     }
 
+    /// The profile's tables on the GPU, and where its HueSatMap is in them.
+    fn camera_profile_buffer(
+        &self,
+        profile: &Arc<CameraProfile>,
+    ) -> (wgpu::Buffer, Option<HueSatTables>) {
+        let mut cache = self
+            .camera_profile_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(c) = cache.as_ref()
+            && Arc::ptr_eq(&c.profile, profile)
+        {
+            return (c.buffer.clone(), c.hue_sat_map);
+        }
+        let bytes = profile.gpu_bytes();
+        let hue_sat_map = HueSatTables::of(&bytes);
+        let buffer = self
+            .context
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Camera Profile Buffer"),
+                contents: &bytes,
+                usage: wgpu::BufferUsages::STORAGE,
+            });
+        *cache = Some(CameraProfileCache {
+            profile: Arc::clone(profile),
+            buffer: buffer.clone(),
+            hue_sat_map,
+        });
+        (buffer, hue_sat_map)
+    }
+
     /// `input` balanced for the request's white (`render/white_balance.rs`), with maps
     /// of its own; None when it is balanced as it is.
     pub fn white_balanced(
@@ -1350,9 +1395,14 @@ impl GpuProcessor {
         input: &GpuImageEntry,
         request: &RenderRequest,
     ) -> Result<Option<Arc<GpuImageEntry>>, String> {
-        let Some(pass) =
-            crate::render::white_balance::WhiteBalancePass::new(&request.adjustments.global)
-        else {
+        let profile = request
+            .camera_profile
+            .as_ref()
+            .map(|profile| self.camera_profile_buffer(profile));
+        let Some(pass) = crate::render::white_balance::WhiteBalancePass::new(
+            &request.adjustments.global,
+            profile.as_ref().and_then(|(_, hue_sat_map)| *hue_sat_map),
+        ) else {
             return Ok(None);
         };
         let key = pass.cache_key(input.id);
@@ -1367,7 +1417,12 @@ impl GpuProcessor {
         cache.retain(|(source, _, _)| *source != input.id);
         let size = (input.width, input.height);
         let output = crate::render::gpu::compute::encode(&self.context, |enc| {
-            pass.encode(enc, &input.texture_view, size)
+            pass.encode(
+                enc,
+                &input.texture_view,
+                size,
+                profile.as_ref().map(|(buffer, _)| buffer),
+            )
         })?;
         let guided = self.build_guided_coeffs(
             &output.view,
@@ -1723,6 +1778,10 @@ impl GpuProcessor {
             ),
         };
 
+        let camera_profile_buffer = request
+            .camera_profile
+            .as_ref()
+            .map(|profile| self.camera_profile_buffer(profile).0);
         let adjustments = request.adjustments;
         let light = match crate::effects::light::LightJob::new(input.id, &adjustments) {
             Some(job) => Some(self.light_maps(input, job)?),
@@ -1970,6 +2029,13 @@ impl GpuProcessor {
                 bind_group_entries.push(wgpu::BindGroupEntry {
                     binding: 14 + MAX_MASK_BINDINGS,
                     resource: wgpu::BindingResource::TextureView(airlight_view),
+                });
+                bind_group_entries.push(wgpu::BindGroupEntry {
+                    binding: 15 + MAX_MASK_BINDINGS,
+                    resource: camera_profile_buffer
+                        .as_ref()
+                        .unwrap_or(&self.pipelines.dummy_camera_profile_buffer)
+                        .as_entire_binding(),
                 });
 
                 let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {

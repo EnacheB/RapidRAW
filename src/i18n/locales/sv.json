@@ -10,7 +10,9 @@
         "agx": "AgX",
         "agxDesc": "Filmlik tonmappning",
         "basic": "Grundläggande",
-        "basicDesc": "Standardtonmappning"
+        "basicDesc": "Standardtonmappning",
+        "profile": "Profil",
+        "profileDesc": "Kameraprofil"
       },
       "reset": "Återställ",
       "shadows": "Skuggor",
@@ -2436,6 +2438,8 @@
         "baselineExposureAmount": "Grundmängd",
         "baselineExposureAmountDesc": "Exponering som läggs till i RAW-filer. darktable använder +0,7 EV.",
         "baselineExposureDesc": "Ljusar upp RAW-filer med ett fast värde, eller med DNG-taggen BaselineExposure om den finns.",
+        "cameraProfiles": "Kameraprofiler",
+        "cameraProfilesDesc": "Framkallar RAW-färger med kamerans DNG-kameraprofil (.dcp) i stället för en generell matris. Profiler matchas på kameramodell i mappen camera_profiles i appens datakatalog och sedan i RawTherapees och ARTs profilmappar. Kameror med en profil får också en tonmappare ”Profil” med sin tonkurva och look.",
         "captureSharpening": "Fångstskärpa",
         "captureSharpeningDesc": "Återställer fina detaljer i RAW-filer som gått förlorade genom objektiv, sensor och demosaicing.",
         "colorNr": "Grundläggande färgbrusreducering",

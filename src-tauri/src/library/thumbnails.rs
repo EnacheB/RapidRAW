@@ -80,11 +80,17 @@ fn thumbnail_render_key(settings: &AppSettings, is_raw: bool) -> String {
     let render = resolve_render_options(settings, is_raw);
     format!(
         "RenderOptions {{ tonemapper_override: {:?}, non_raw_tonemapper_override: {:?}, \
-         baseline: {:?} }}{:?}",
+         baseline: {:?} }}{:?}{}",
         render.tonemapper_override,
         render.non_raw_tonemapper_override,
         render.baseline,
-        settings.always_decode_raw_thumbnails
+        settings.always_decode_raw_thumbnails,
+        // Only when on, so the thumbnails cached without profiles stay valid.
+        if render.camera_profiles && is_raw {
+            "camera_profiles"
+        } else {
+            ""
+        }
     )
 }
 
@@ -547,12 +553,10 @@ fn generate_thumbnail_data_with_metadata(
         )
         .bitmaps;
 
-        let gpu_adjustments = get_all_adjustments_from_json(
-            &meta.adjustments,
-            is_raw,
-            as_shot(&source_path_str),
-            resolve_render_options(settings, is_raw),
-        );
+        let render = resolve_render_options(settings, is_raw);
+        let source_as_shot = as_shot(&source_path_str);
+        let gpu_adjustments =
+            get_all_adjustments_from_json(&meta.adjustments, is_raw, &source_as_shot, render);
         let lut_path = meta.adjustments["lutPath"].as_str();
         let lut = lut_path
             .and_then(|p| crate::adjustments::lut_processing::get_or_load_lut(&state, p).ok());
@@ -566,6 +570,7 @@ fn generate_thumbnail_data_with_metadata(
                 mask_bitmaps: &mask_bitmaps,
                 mask_cache_key: None,
                 lut,
+                camera_profile: source_as_shot.render_profile(&render),
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(
@@ -654,13 +659,28 @@ fn generate_thumbnail_data_with_metadata(
     let mut owned_image = final_image.into_owned();
     if adjustments.is_null() {
         let render = resolve_render_options(settings, is_raw);
+        let source_as_shot = as_shot(&source_path_str);
+        if is_raw {
+            crate::decode::camera_profile::bake_as_shot_colour(
+                &mut owned_image,
+                &source_as_shot,
+                settings,
+            );
+        }
         owned_image = apply_exposure(
             owned_image,
-            effective_baseline_exposure(adjustments, as_shot(&source_path_str), render.baseline),
+            effective_baseline_exposure(adjustments, &source_as_shot, render.baseline),
         );
         let use_agx = render.tonemapper_override == Some(1);
+        let profile_look = source_as_shot.render_profile(&render).filter(|_| {
+            is_raw
+                && render.tonemapper_override
+                    == Some(crate::decode::camera_profile::TONE_MAPPER_MODE)
+        });
 
-        if use_agx {
+        if let Some(profile) = profile_look {
+            crate::render::camera_profile::apply_cpu_look(&mut owned_image, &profile);
+        } else if use_agx {
             if !is_raw {
                 owned_image = crate::render::image_processing::apply_srgb_to_linear(owned_image);
             }

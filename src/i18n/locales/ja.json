@@ -10,7 +10,9 @@
         "agx": "AgX",
         "agxDesc": "フィルム調トーンマッピング",
         "basic": "標準",
-        "basicDesc": "標準トーンマッピング"
+        "basicDesc": "標準トーンマッピング",
+        "profile": "プロファイル",
+        "profileDesc": "カメラプロファイル"
       },
       "reset": "リセット",
       "shadows": "シャドウ",
@@ -2436,6 +2438,8 @@
         "baselineExposureAmount": "ベース量",
         "baselineExposureAmountDesc": "RAWファイルに加える露出量です。darktableは+0.7 EVを使用します。",
         "baselineExposureDesc": "RAWファイルを一定量明るくします。DNGのBaselineExposureタグがある場合はその値を使います。",
+        "cameraProfiles": "カメラプロファイル",
+        "cameraProfilesDesc": "汎用マトリクスの代わりに、カメラの DNG カメラプロファイル (.dcp) で RAW ファイルの色を現像します。プロファイルはカメラの機種名で、アプリのデータディレクトリ内の camera_profiles フォルダ、次に RawTherapee と ART のプロファイルフォルダから検索されます。プロファイルのあるカメラでは、そのトーンカーブとルックを使う「プロファイル」トーンマッパーも使えます。",
         "captureSharpening": "キャプチャーシャープニング",
         "captureSharpeningDesc": "RAWファイルで、レンズ、センサー、デモザイクによって失われた細部を復元します。",
         "colorNr": "カラーノイズ低減 (基本)",

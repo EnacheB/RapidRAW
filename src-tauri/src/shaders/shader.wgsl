@@ -105,7 +105,9 @@ struct GlobalAdjustments {
     wb_matrix: mat3x3<f32>,
 
     source_peak: f32,
-    _pad_cg2: f32,
+    // For the white balance pass too: the first calibration's share of the camera
+    // profile's HueSatMap; below zero, no HueSatMap applies.
+    wb_hue_sat_weight: f32,
     _pad_cg3: f32,
     _pad_cg4: f32,
     color_grading_shadows: ColorGradeSettings,
@@ -1809,6 +1811,9 @@ fn basic_raw_curve(c: vec3<f32>) -> vec3<f32> {
 fn display_transform(c: vec3<f32>) -> vec3<f32> {
     if (has_feature(F_AGX) && adjustments.global.tonemapper_mode == 1u) {
         return agx_full_transform(c);
+    }
+    if (adjustments.global.tonemapper_mode == 2u && adjustments.global.is_raw_image == 1u && camera_profile_enabled()) {
+        return camera_profile_render(c);
     }
     let headroom = adjustments.global.hdr_headroom;
     if (adjustments.global.is_raw_image == 1u) {

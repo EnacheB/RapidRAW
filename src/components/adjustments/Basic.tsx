@@ -1,7 +1,11 @@
 import SegmentedControl from '../ui/SegmentedControl';
 import Slider from '../ui/Slider';
+import { invoke } from '@tauri-apps/api/core';
 import { Adjustments, BasicAdjustment } from '../../utils/adjustments';
-import { useState, useMemo, memo } from 'react';
+import { Invokes } from '../../types/invokes';
+import { useEditorStore } from '../../store/useEditorStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
+import { useState, useEffect, useMemo, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { areSectionPropsEqual } from '../../utils/adjustments';
 
@@ -30,9 +34,27 @@ const ToneMapperSwitch = ({
 }: ToneMapperSwitchProps) => {
   const { t } = useTranslation();
   const [isLabelHovered, setIsLabelHovered] = useState(false);
+  const imagePath = useEditorStore((s) => s.selectedImage?.path);
+  const useCameraProfiles = useSettingsStore((s) => !!s.appSettings?.useCameraProfiles);
+  const [profileName, setProfileName] = useState<string | null>(null);
 
-  const toneMapperOptions = useMemo(
-    () => [
+  // The photo's camera profile, if the setting is on and its camera has one: only then
+  // is "Profile" a tone mapper to choose.
+  useEffect(() => {
+    let cancelled = false;
+    setProfileName(null);
+    if (imagePath && useCameraProfiles) {
+      invoke<string | null>(Invokes.GetCameraProfileName, { path: imagePath })
+        .then((name) => !cancelled && setProfileName(name))
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [imagePath, useCameraProfiles]);
+
+  const toneMapperOptions = useMemo(() => {
+    const options = [
       {
         id: 'basic',
         label: t('adjustments.basic.mappers.basic'),
@@ -43,9 +65,16 @@ const ToneMapperSwitch = ({
         label: t('adjustments.basic.mappers.agx'),
         tooltip: t('adjustments.basic.mappers.agxDesc'),
       },
-    ],
-    [t],
-  );
+    ];
+    if (profileName || selectedMapper === 'profile') {
+      options.push({
+        id: 'profile',
+        label: t('adjustments.basic.mappers.profile'),
+        tooltip: profileName ?? t('adjustments.basic.mappers.profileDesc'),
+      });
+    }
+    return options;
+  }, [t, profileName, selectedMapper]);
 
   const handleReset = () => {
     onMapperChange('basic');
@@ -123,7 +152,7 @@ function BasicAdjustments({
   const handleToneMapperChange = (mapper: string) => {
     setAdjustments((prev: Partial<Adjustments>) => ({
       ...prev,
-      toneMapper: mapper as 'basic' | 'agx',
+      toneMapper: mapper as Adjustments['toneMapper'],
     }));
   };
 

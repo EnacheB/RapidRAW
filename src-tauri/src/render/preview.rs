@@ -322,6 +322,7 @@ pub struct EditorRender {
     masks: crate::masks::generation::GeneratedMasks,
     mask_cache_key: u64,
     lut: Option<Arc<crate::adjustments::lut_processing::Lut>>,
+    camera_profile: Option<Arc<crate::decode::camera_profile::CameraProfile>>,
     motion_blur: crate::effects::motion_blur::MotionBlurs,
 }
 
@@ -360,7 +361,7 @@ impl EditorRender {
             adjustments: get_all_adjustments_from_json(
                 adjustments,
                 loaded_image.is_raw,
-                loaded_image.as_shot,
+                &loaded_image.as_shot,
                 render,
             ),
             mask_cache_key: masks.cache_key ^ image_generation as u64,
@@ -368,6 +369,7 @@ impl EditorRender {
             lut: adjustments["lutPath"]
                 .as_str()
                 .and_then(|p| crate::adjustments::lut_processing::get_or_load_lut(state, p).ok()),
+            camera_profile: loaded_image.as_shot.render_profile(&render),
             motion_blur: crate::effects::motion_blur::MotionBlurs::new(
                 loaded_image.lens_path(),
                 adjustments,
@@ -388,6 +390,7 @@ impl EditorRender {
             mask_bitmaps: &self.masks.bitmaps,
             mask_cache_key: Some(self.mask_cache_key),
             lut: self.lut.clone(),
+            camera_profile: self.camera_profile.clone(),
             roi,
             hsl_probe,
             motion_blur: self.motion_blur.clone(),

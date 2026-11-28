@@ -10,7 +10,9 @@
         "agx": "AgX",
         "agxDesc": "Mappage des tons type film",
         "basic": "Standard",
-        "basicDesc": "Mappage des tons standard"
+        "basicDesc": "Mappage des tons standard",
+        "profile": "Profil",
+        "profileDesc": "Profil d'appareil"
       },
       "reset": "Réinitialiser",
       "shadows": "Ombres",
@@ -2507,6 +2509,8 @@
         "baselineExposureAmount": "Valeur de base",
         "baselineExposureAmountDesc": "Exposition ajoutée aux fichiers RAW. darktable utilise +0,7 IL.",
         "baselineExposureDesc": "Éclaircit les fichiers RAW d'une valeur fixe, ou de la valeur de la balise DNG BaselineExposure si présente.",
+        "cameraProfiles": "Profils d'appareil",
+        "cameraProfilesDesc": "Développe les couleurs des fichiers RAW avec le profil DNG de l'appareil (.dcp) au lieu d'une matrice générique. Les profils sont recherchés par modèle d'appareil dans le dossier camera_profiles du répertoire de données de l'application, puis dans les dossiers de profils de RawTherapee et d'ART. Les appareils disposant d'un profil ont aussi le mappeur de tons « Profil », avec sa courbe tonale et son rendu.",
         "captureSharpening": "Netteté de capture",
         "captureSharpeningDesc": "Restaure les détails fins perdus par l'objectif, le capteur et le dématriçage dans les fichiers RAW.",
         "colorNr": "Réduction du bruit colorimétrique de base",

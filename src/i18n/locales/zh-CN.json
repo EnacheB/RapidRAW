@@ -10,7 +10,9 @@
         "agx": "AgX",
         "agxDesc": "电影感色调映射",
         "basic": "基础",
-        "basicDesc": "标准色调映射"
+        "basicDesc": "标准色调映射",
+        "profile": "配置文件",
+        "profileDesc": "相机配置文件"
       },
       "reset": "重置",
       "shadows": "阴影",
@@ -2436,6 +2438,8 @@
         "baselineExposureAmount": "基础量",
         "baselineExposureAmountDesc": "添加到 RAW 文件的曝光量。darktable 使用 +0.7 EV。",
         "baselineExposureDesc": "将 RAW 文件提亮一个固定值；如有 DNG BaselineExposure 标签，则使用该标签的值。",
+        "cameraProfiles": "相机配置文件",
+        "cameraProfilesDesc": "使用相机的 DNG 相机配置文件 (.dcp) 而非通用矩阵来冲洗 RAW 文件的色彩。配置文件按相机型号依次在应用数据目录的 camera_profiles 文件夹、RawTherapee 和 ART 的配置文件夹中查找。有配置文件的相机还可使用“配置文件”色调映射，应用其色调曲线和风格。",
         "captureSharpening": "捕获锐化",
         "captureSharpeningDesc": "恢复 RAW 文件中因镜头、传感器和去马赛克而损失的细节。",
         "colorNr": "基础颜色降噪",

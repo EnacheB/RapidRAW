@@ -4,6 +4,7 @@ use crate::render::gpu::processor::RenderOutputPrecision;
 use crate::render::uniforms::{AllAdjustments, HslColor, MAX_MASKS, MaskAdjustments};
 use std::collections::HashMap;
 use std::sync::Arc;
+use wgpu::util::DeviceExt;
 
 pub struct HighPrecisionPipeline {
     pub bgl: wgpu::BindGroupLayout,
@@ -107,10 +108,13 @@ pub fn shader_features(adjustments: &AllAdjustments) -> u32 {
 
 pub fn output_shader_source(precision: RenderOutputPrecision) -> String {
     let source = with_shader_prelude(&format!(
-        "{}{}{}",
+        "{}{}{}{}{}{}",
         agx().shader_constants(),
         crate::render::hdr::shader_constants(),
-        include_str!("../../shaders/shader.wgsl")
+        crate::render::camera_profile::shader_constants(),
+        include_str!("../../shaders/shader.wgsl"),
+        include_str!("../../shaders/camera_profile.wgsl"),
+        include_str!("../../shaders/camera_profile_tables.wgsl"),
     ));
     match precision {
         RenderOutputPrecision::EightBit => source,
@@ -172,6 +176,7 @@ pub struct GpuPipelines {
     pub dummy_lut_view: wgpu::TextureView,
     pub dummy_lut_sampler: wgpu::Sampler,
     pub dummy_mask_view: wgpu::TextureView,
+    pub dummy_camera_profile_buffer: wgpu::Buffer,
 }
 
 impl GpuPipelines {
@@ -490,6 +495,17 @@ impl GpuPipelines {
             });
         }
 
+        bind_group_layout_entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 15 + MAX_MASK_BINDINGS,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        });
+
         let main_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Main BGL"),
             entries: &bind_group_layout_entries,
@@ -551,6 +567,13 @@ impl GpuPipelines {
                 ..Default::default()
             });
 
+        let dummy_camera_profile_buffer =
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("Disabled Camera Profile Buffer"),
+                contents: &crate::render::camera_profile::disabled_gpu_bytes(),
+                usage: wgpu::BufferUsages::STORAGE,
+            });
+
         Self {
             blur_bgl,
             h_blur_pipeline,
@@ -596,6 +619,7 @@ impl GpuPipelines {
             dummy_lut_view,
             dummy_lut_sampler,
             dummy_mask_view,
+            dummy_camera_profile_buffer,
         }
     }
 }

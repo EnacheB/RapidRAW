@@ -46,6 +46,7 @@ export enum Invokes {
   ClearImmichCache = 'clear_immich_cache',
   ClearMetadataCache = 'clear_metadata_cache',
   GetAiJobsStatus = 'get_ai_jobs_status',
+  GetCameraProfileName = 'get_camera_profile_name',
   GetFolderTree = 'get_folder_tree',
   GetFolderChildren = 'get_folder_children',
   GetLogFilePath = 'get_log_file_path',

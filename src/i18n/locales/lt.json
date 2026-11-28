@@ -10,7 +10,9 @@
         "agx": "AgX",
         "agxDesc": "Kinematografinis tonų atvaizdavimas",
         "basic": "Standartinis",
-        "basicDesc": "Standartinis tonų atvaizdavimas"
+        "basicDesc": "Standartinis tonų atvaizdavimas",
+        "profile": "Profilis",
+        "profileDesc": "Fotoaparato profilis"
       },
       "reset": "Atstatyti",
       "shadows": "Šešėliai",
@@ -2578,6 +2580,8 @@
         "baselineExposureAmount": "Bazinė reikšmė",
         "baselineExposureAmountDesc": "RAW failams pridedama ekspozicija. „darktable“ naudoja +0.7 EV.",
         "baselineExposureDesc": "Pašviesina RAW failus fiksuota reikšme arba, jei yra, DNG BaselineExposure žymos reikšme.",
+        "cameraProfiles": "Fotoaparatų profiliai",
+        "cameraProfilesDesc": "Ryškina RAW spalvas naudodama fotoaparato DNG profilį (.dcp) vietoj bendrinės matricos. Profiliai parenkami pagal fotoaparato modelį programos duomenų aplanko camera_profiles aplanke, o tada RawTherapee ir ART profilių aplankuose. Fotoaparatai su profiliu taip pat gauna tonų atvaizdavimo režimą „Profilis“ su jo tonų kreive ir stiliumi.",
         "captureSharpening": "Fiksavimo ryškinimas",
         "captureSharpeningDesc": "Atkuria smulkias detales, prarastas dėl objektyvo, jutiklio ir demozaikos RAW failuose.",
         "colorNr": "Bazinis spalvinio triukšmo slopinimas",

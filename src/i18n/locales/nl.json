@@ -10,7 +10,9 @@
         "agx": "AgX",
         "agxDesc": "Filmachtige toonmapping",
         "basic": "Basis",
-        "basicDesc": "Standaard toonmapping"
+        "basicDesc": "Standaard toonmapping",
+        "profile": "Profiel",
+        "profileDesc": "Cameraprofiel"
       },
       "reset": "Opnieuw instellen",
       "shadows": "Schaduwen",
@@ -2436,6 +2438,8 @@
         "baselineExposureAmount": "Basiswaarde",
         "baselineExposureAmountDesc": "Belichting die aan RAW-bestanden wordt toegevoegd. darktable gebruikt +0,7 EV.",
         "baselineExposureDesc": "Maakt RAW-bestanden een vaste hoeveelheid lichter, of met de DNG-tag BaselineExposure indien aanwezig.",
+        "cameraProfiles": "Cameraprofielen",
+        "cameraProfilesDesc": "Ontwikkelt RAW-kleuren met het DNG-cameraprofiel (.dcp) van de camera in plaats van een generieke matrix. Profielen worden op cameramodel gezocht in de map camera_profiles van de app-gegevensmap en daarna in de profielmappen van RawTherapee en ART. Camera's met een profiel krijgen ook een tone mapper 'Profiel' met bijbehorende tooncurve en look.",
         "captureSharpening": "Opnameverscherping",
         "captureSharpeningDesc": "Herstelt fijne details die in RAW-bestanden verloren gaan door objectief, sensor en demozaïeken.",
         "colorNr": "Basis kleurruisonderdrukking",

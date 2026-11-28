@@ -514,7 +514,7 @@ pub async fn apply_auto_adjustments_to_paths(
                 image,
                 effective_baseline_exposure(
                     adjustments,
-                    as_shot(source_path),
+                    &as_shot(source_path),
                     BaselineOptions::from_settings(settings),
                 ),
             );

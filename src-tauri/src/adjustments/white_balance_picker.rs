@@ -1,5 +1,6 @@
+use crate::app::settings::load_settings;
 use crate::app::state::AppState;
-use crate::decode::camera_colour::{CameraColour, CameraMatrices};
+use crate::decode::camera_colour::CameraColour;
 use crate::decode::white_balance::{self, WhiteBalance};
 use crate::render::color_space::srgb_decode;
 use crate::render::preview::cached_patched_image;
@@ -79,7 +80,7 @@ fn compute_white_balance_sample(
     image: &DynamicImage,
     is_raw: bool,
     as_shot: WhiteBalance,
-    camera: Option<CameraMatrices>,
+    camera: Option<&dyn CameraColour>,
     corners: &[UvPoint],
 ) -> Result<WhiteBalanceSample, String> {
     if corners.len() < 3 {
@@ -166,6 +167,7 @@ pub async fn sample_white_balance(
     corners: Vec<UvPoint>,
     js_adjustments: Option<Value>,
     state: tauri::State<'_, AppState>,
+    app_handle: tauri::AppHandle,
 ) -> Result<WhiteBalanceSample, String> {
     let loaded_image = state
         .original_image
@@ -178,6 +180,10 @@ pub async fn sample_white_balance(
         .then(|| cached_patched_image(&state, &loaded_image.image, &adjustments))
         .flatten();
 
+    let use_camera_profiles = load_settings(app_handle)
+        .unwrap_or_default()
+        .use_camera_profiles
+        .unwrap_or(false);
     tokio::task::spawn_blocking(move || {
         let image = match &converted {
             Some(image) => Cow::Borrowed(image.as_ref()),
@@ -191,11 +197,15 @@ pub async fn sample_white_balance(
             loaded_image.is_raw,
             &adjustments,
         );
+        let camera = loaded_image
+            .as_shot
+            .camera_colour(use_camera_profiles)
+            .filter(|_| is_raw);
         compute_white_balance_sample(
             &image,
             is_raw,
             loaded_image.as_shot.white_balance,
-            loaded_image.as_shot.camera.filter(|_| is_raw),
+            camera.as_deref(),
             &corners,
         )
     })

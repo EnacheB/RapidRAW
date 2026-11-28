@@ -1,5 +1,6 @@
 use crate::app::settings::{AppSettings, load_settings};
 use crate::decode::baseline_exposure::BaselineOptions;
+use crate::decode::camera_profile::{TONE_MAPPER_ID, TONE_MAPPER_MODE};
 use crate::render::color_space::OutputColorSpace;
 use crate::render::hdr::Headroom;
 
@@ -15,7 +16,16 @@ pub fn resolve_tonemapper_override(settings: &AppSettings, is_raw: bool) -> Opti
             .as_deref()
             .unwrap_or("basic")
     };
-    Some(if tm == "agx" { 1 } else { 0 })
+    Some(tonemapper_mode(tm))
+}
+
+/// The shader's `tonemapper_mode` for a "toneMapper" name.
+pub fn tonemapper_mode(name: &str) -> u32 {
+    match name {
+        "agx" => 1,
+        TONE_MAPPER_ID => TONE_MAPPER_MODE,
+        _ => 0,
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -25,6 +35,8 @@ pub struct RenderOptions {
     pub baseline: BaselineOptions,
     pub output_space: OutputColorSpace,
     pub headroom: Headroom,
+    /// Render RAWs with their DNG camera profile's colour, where there is one.
+    pub camera_profiles: bool,
 }
 
 pub fn resolve_render_options(settings: &AppSettings, is_raw: bool) -> RenderOptions {
@@ -34,6 +46,7 @@ pub fn resolve_render_options(settings: &AppSettings, is_raw: bool) -> RenderOpt
         baseline: BaselineOptions::from_settings(settings),
         output_space: OutputColorSpace::default(),
         headroom: Headroom::SDR,
+        camera_profiles: settings.use_camera_profiles.unwrap_or(false),
     }
 }
 

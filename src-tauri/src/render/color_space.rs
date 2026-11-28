@@ -23,7 +23,7 @@ const OKLAB_XYZ_TO_LMS: DMat3 = DMat3::from_cols_array(&[
 ]);
 
 pub const WHITE_D65: DVec2 = DVec2::new(0.3127, 0.3290);
-const WHITE_D50: DVec2 = DVec2::new(0.3457, 0.3585);
+pub const WHITE_D50: DVec2 = DVec2::new(0.3457, 0.3585);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RgbSpace {
@@ -67,7 +67,7 @@ const ADOBE_RGB: RgbSpace = RgbSpace {
     white: WHITE_D65,
 };
 
-const PRO_PHOTO_RGB: RgbSpace = RgbSpace {
+pub const PRO_PHOTO_RGB: RgbSpace = RgbSpace {
     primaries: [
         DVec2::new(0.734699, 0.265301),
         DVec2::new(0.159597, 0.840403),
@@ -77,6 +77,11 @@ const PRO_PHOTO_RGB: RgbSpace = RgbSpace {
 };
 
 pub const WORKING: RgbSpace = REC2020;
+
+/// ProPhoto (D50) to the working space, the space DNG camera profiles are written in.
+pub fn prophoto_to_working() -> DMat3 {
+    PRO_PHOTO_RGB.to(WORKING)
+}
 
 pub fn chromaticity_to_xyz(xy: DVec2) -> DVec3 {
     DVec3::new(xy.x / xy.y, 1.0, (1.0 - xy.x - xy.y) / xy.y)

@@ -113,8 +113,9 @@ pub fn export_masks_for_image(
         let color_space = export_settings.color_space_for(extension);
         let settings = load_settings(app_handle.clone()).unwrap_or_default();
         let render = export_settings.render_options(extension, &settings, is_raw);
+        let source_as_shot = as_shot(source_path_str);
         let all_adjustments =
-            get_all_adjustments_from_json(js_adjustments, is_raw, as_shot(source_path_str), render);
+            get_all_adjustments_from_json(js_adjustments, is_raw, &source_as_shot, render);
         let lut_path = js_adjustments["lutPath"].as_str();
         let lut = lut_path.and_then(|p| get_or_load_lut(state, p).ok());
         let output_dir = output_path_obj.parent().unwrap_or(output_path_obj);
@@ -138,6 +139,7 @@ pub fn export_masks_for_image(
                     mask_bitmaps: &single_bitmaps,
                     mask_cache_key: None,
                     lut: lut.clone(),
+                    camera_profile: source_as_shot.render_profile(&render),
                     roi: None,
                     hsl_probe: false,
                     motion_blur: Default::default(),

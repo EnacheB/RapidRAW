@@ -731,6 +731,7 @@ export default function SettingsPanel({
     captureSharpening: appSettings?.captureSharpening ?? 100,
     applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
     useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
+    useCameraProfiles: appSettings?.useCameraProfiles ?? false,
     removeHotPixels: appSettings?.removeHotPixels ?? true,
   });
   const [restartRequired, setRestartRequired] = useState(false);
@@ -871,6 +872,7 @@ export default function SettingsPanel({
       captureSharpening: appSettings?.captureSharpening ?? 100,
       applyPreprocessingToNonRaws: appSettings?.applyPreprocessingToNonRaws ?? false,
       useAppleRaw9: appSettings?.useAppleRaw9 ?? false,
+      useCameraProfiles: appSettings?.useCameraProfiles ?? false,
       removeHotPixels: appSettings?.removeHotPixels ?? true,
     });
     setRestartRequired(false);
@@ -2364,6 +2366,18 @@ export default function SettingsPanel({
                           />
                         </SettingItem>
                       )}
+
+                      <SettingItem
+                        inline
+                        label={t('settings.processing.preprocessing.cameraProfiles')}
+                        description={t('settings.processing.preprocessing.cameraProfilesDesc')}
+                      >
+                        <Switch
+                          checked={processingSettings.useCameraProfiles}
+                          id="camera-profiles-toggle"
+                          onChange={(checked) => handleProcessingSettingChange('useCameraProfiles', checked)}
+                        />
+                      </SettingItem>
 
                       <SettingItem
                         label={t('settings.processing.preprocessing.linearRaw')}

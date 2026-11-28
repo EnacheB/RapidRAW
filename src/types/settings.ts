@@ -164,6 +164,7 @@ export interface AppSettings {
   displayColorMode?: 'auto' | 'off' | 'custom';
   displayIccProfile?: string | null;
   wideGamutPreview?: boolean;
+  useCameraProfiles?: boolean;
   tonemapperOverrideEnabled?: boolean;
   defaultRawTonemapper?: string;
   defaultNonRawTonemapper?: string;

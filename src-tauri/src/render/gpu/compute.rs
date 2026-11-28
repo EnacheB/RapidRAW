@@ -214,7 +214,10 @@ impl Group {
                 ],
             ),
             Group::WhiteBalance => (
-                include_str!("../../shaders/white_balance.wgsl"),
+                concat!(
+                    include_str!("../../shaders/white_balance.wgsl"),
+                    include_str!("../../shaders/camera_profile_tables.wgsl"),
+                ),
                 &["wb_apply"],
             ),
         }

@@ -371,8 +371,12 @@ pub async fn generate_uncropped_preview(
         .bitmaps;
 
         let render = resolve_render_options_from_handle(&app_handle, is_raw);
-        let mut uncropped_adjustments =
-            get_all_adjustments_from_json(&adjustments_clone, is_raw, loaded_image.as_shot, render);
+        let mut uncropped_adjustments = get_all_adjustments_from_json(
+            &adjustments_clone,
+            is_raw,
+            &loaded_image.as_shot,
+            render,
+        );
         uncropped_adjustments.global.show_clipping = 0;
         let lut_path = adjustments_clone["lutPath"].as_str();
         let lut = lut_path
@@ -387,6 +391,7 @@ pub async fn generate_uncropped_preview(
                 mask_bitmaps: &mask_bitmaps,
                 mask_cache_key: None,
                 lut,
+                camera_profile: loaded_image.as_shot.render_profile(&render),
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(
@@ -478,12 +483,9 @@ pub async fn generate_preview_for_path(
             .collect();
 
         let render = resolve_render_options(&settings, is_raw);
-        let mut all_adjustments = get_all_adjustments_from_json(
-            &js_adjustments,
-            is_raw,
-            crate::decode::as_shot::as_shot(&source_path_str),
-            render,
-        );
+        let source_as_shot = crate::decode::as_shot::as_shot(&source_path_str);
+        let mut all_adjustments =
+            get_all_adjustments_from_json(&js_adjustments, is_raw, &source_as_shot, render);
         all_adjustments.global.show_clipping = 0;
         let lut_path = js_adjustments["lutPath"].as_str();
         let lut = lut_path
@@ -497,6 +499,7 @@ pub async fn generate_preview_for_path(
                 mask_bitmaps: &mask_bitmaps,
                 mask_cache_key: None,
                 lut,
+                camera_profile: source_as_shot.render_profile(&render),
                 roi: None,
                 hsl_probe: false,
                 motion_blur: crate::effects::motion_blur::MotionBlurs::new(

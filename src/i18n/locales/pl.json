@@ -10,7 +10,9 @@
         "agx": "AgX",
         "agxDesc": "Mapowanie tonów w stylu filmowym",
         "basic": "Podstawowe",
-        "basicDesc": "Standardowe mapowanie tonów"
+        "basicDesc": "Standardowe mapowanie tonów",
+        "profile": "Profil",
+        "profileDesc": "Profil aparatu"
       },
       "reset": "Resetuj",
       "shadows": "Cienie",
@@ -2578,6 +2580,8 @@
         "baselineExposureAmount": "Wartość bazowa",
         "baselineExposureAmountDesc": "Ekspozycja dodawana do plików RAW. darktable używa +0,7 EV.",
         "baselineExposureDesc": "Rozjaśnia pliki RAW o stałą wartość lub, jeśli występuje, o wartość znacznika DNG BaselineExposure.",
+        "cameraProfiles": "Profile aparatów",
+        "cameraProfilesDesc": "Wywołuje kolory plików RAW przy użyciu profilu DNG aparatu (.dcp) zamiast ogólnej macierzy. Profile są wyszukiwane według modelu aparatu w folderze camera_profiles katalogu danych aplikacji, a następnie w folderach profili RawTherapee i ART. Aparaty z profilem mają też mapowanie tonów „Profil” z jego krzywą tonalną i wyglądem.",
         "captureSharpening": "Wyostrzanie przechwytywania",
         "captureSharpeningDesc": "Przywraca drobne szczegóły utracone przez obiektyw, matrycę i demozaikowanie w plikach RAW.",
         "colorNr": "Bazowa redukcja szumu koloru",

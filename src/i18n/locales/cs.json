@@ -10,7 +10,9 @@
         "agx": "AgX",
         "agxDesc": "Tonemapping jako z filmu",
         "basic": "Základní",
-        "basicDesc": "Standardní Tonemapping"
+        "basicDesc": "Standardní Tonemapping",
+        "profile": "Profil",
+        "profileDesc": "Profil fotoaparátu"
       },
       "reset": "Resetovat",
       "shadows": "Stíny",
@@ -2578,6 +2580,8 @@
         "baselineExposureAmount": "Velikost základu",
         "baselineExposureAmountDesc": "Expozice přidaná k souborům RAW. darktable používá +0,7 EV.",
         "baselineExposureDesc": "Zesvětlí soubory RAW o pevnou hodnotu, nebo podle značky DNG BaselineExposure, pokud existuje.",
+        "cameraProfiles": "Profily fotoaparátů",
+        "cameraProfilesDesc": "Vyvolá barvy RAW pomocí DNG profilu fotoaparátu (.dcp) místo obecné matice. Profily se hledají podle modelu fotoaparátu ve složce camera_profiles v datové složce aplikace, poté ve složkách profilů RawTherapee a ART. Fotoaparáty s profilem získají také tónový mapovač „Profil“ s jeho tónovou křivkou a vzhledem.",
         "captureSharpening": "Doostření při zachycení",
         "captureSharpeningDesc": "Obnovuje jemné detaily ztracené objektivem, snímačem a demozaikováním v souborech RAW.",
         "colorNr": "Redukce šumu základní barvy",

@@ -608,7 +608,7 @@ pub fn render_look(
     if let Some(white_balance) = target.white_balance {
         shot.white_balance = white_balance;
     }
-    let mut adjustments = get_all_adjustments_from_json(json, target.is_raw, shot, options);
+    let mut adjustments = get_all_adjustments_from_json(json, target.is_raw, &shot, options);
     adjustments.global.show_clipping = 0;
     let bitmaps = Arc::clone(&masks.bitmaps);
     let ranges = masks.ranges.as_ref().map(|ranges| {
@@ -625,6 +625,7 @@ pub fn render_look(
             mask_bitmaps: &bitmaps,
             mask_cache_key: Some(mask_key),
             lut,
+            camera_profile: shot.render_profile(&options),
             roi: None,
             hsl_probe: false,
             motion_blur: crate::effects::motion_blur::MotionBlurs::new(

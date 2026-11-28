@@ -181,7 +181,7 @@ pub async fn estimate_export_sizes(
             let mut all_adjustments = get_all_adjustments_from_json(
                 &adjustments_clone,
                 is_raw,
-                loaded_image.as_shot,
+                &loaded_image.as_shot,
                 render,
             );
             all_adjustments.global.show_clipping = 0;
@@ -195,6 +195,7 @@ pub async fn estimate_export_sizes(
                         mask_bitmaps: &mask_bitmaps,
                         mask_cache_key: None,
                         lut: lut.clone(),
+                        camera_profile: loaded_image.as_shot.render_profile(&render),
                         roi: None,
                         hsl_probe: false,
                         motion_blur: crate::effects::motion_blur::MotionBlurs::new(
@@ -332,7 +333,7 @@ pub async fn estimate_export_sizes(
         let source_as_shot = as_shot(&source_path_str);
         let render = |render: RenderOptions, precision: RenderOutputPrecision| {
             let mut all_adjustments =
-                get_all_adjustments_from_json(&js_adjustments, is_raw, source_as_shot, render);
+                get_all_adjustments_from_json(&js_adjustments, is_raw, &source_as_shot, render);
             all_adjustments.global.show_clipping = 0;
             render_with_gain(&source_path_str, &settings, render, &source, |source| {
                 process_and_get_dynamic_image_with_precision(
@@ -344,6 +345,7 @@ pub async fn estimate_export_sizes(
                         mask_bitmaps: &mask_bitmaps,
                         mask_cache_key: None,
                         lut: lut.clone(),
+                        camera_profile: source_as_shot.render_profile(&render),
                         roi: None,
                         hsl_probe: false,
                         motion_blur: crate::effects::motion_blur::MotionBlurs::new(

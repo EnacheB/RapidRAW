@@ -564,6 +564,9 @@ pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
     let is_monochrome = raw_image.cpp == 1
         && !matches!(raw_image.photometric, RawPhotometricInterpretation::Cfa(_));
 
+    let camera = (!is_monochrome)
+        .then(|| camera_matrices(&raw_image))
+        .flatten();
     Some(AsShot {
         white_balance: (!is_monochrome)
             .then(|| as_shot_color(&raw_image))
@@ -576,9 +579,10 @@ pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
             is_monochrome,
         ),
         source_peak: 1.0,
-        camera: (!is_monochrome)
-            .then(|| camera_matrices(&raw_image))
-            .flatten(),
+        profile: camera.and_then(|_| {
+            crate::decode::camera_profile::for_camera(&raw_image.clean_make, &raw_image.clean_model)
+        }),
+        camera,
     })
 }
 

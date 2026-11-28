@@ -99,6 +99,15 @@ impl<'a> SourceLoader<'a> {
         )
         .map_err(|e| format!("Failed to load image {}: {}", path, e))?;
         let linear_raw = is_raw && self.linear_raw;
+        if is_raw {
+            // A merge is no longer camera RGB: the white balance stage can't give its
+            // result the camera profile's colour later.
+            crate::decode::camera_profile::bake_as_shot_colour(
+                &mut dynamic_image,
+                &crate::decode::as_shot::as_shot_from_bytes(path, &file_bytes),
+                &self.settings,
+            );
+        }
         if is_raw && !linear_raw {
             apply_cpu_default_raw_processing(&mut dynamic_image);
         } else if !is_raw {

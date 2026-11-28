@@ -805,6 +805,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub use_apple_raw9: Option<bool>,
     #[serde(default)]
+    pub use_camera_profiles: Option<bool>,
+    #[serde(default)]
     pub remove_hot_pixels: Option<bool>,
     #[serde(default)]
     pub exif_overlay: Option<String>,
@@ -1015,6 +1017,7 @@ impl Default for AppSettings {
             capture_sharpening: Some(100.0),
             apply_preprocessing_to_non_raws: Some(false),
             use_apple_raw9: Some(false),
+            use_camera_profiles: Some(false),
             remove_hot_pixels: Some(true),
             exif_overlay: Some("off".to_string()),
             language: Some("en".to_string()),

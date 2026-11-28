@@ -264,6 +264,9 @@ pub fn run() {
                 crate::metadata::exif_cache::initialize_cache_dir(cache_dir.clone());
                 crate::app::storage::initialize_caches(cache_dir);
             }
+            if let Ok(data_dir) = app_handle.path().app_data_dir() {
+                crate::decode::camera_profile::set_user_profile_dir(data_dir.join("camera_profiles"));
+            }
 
             {
                 let disks_app_handle = app_handle.clone();
@@ -594,6 +597,7 @@ pub fn run() {
             merge::update_merge_preview,
             merge::save_merge,
             merge::discard_merge,
+            decode::camera_profile::get_camera_profile_name,
             adjustments::lut_processing::load_and_parse_lut,
             adjustments::lut_processing::list_luts,
             adjustments::lut_processing::import_luts,

@@ -21,7 +21,8 @@ use crate::render::gpu::context::headless_gpu_context;
 /// Renders `path` with `adjustments` (the editor's JSON, used as given like the CLI's
 /// `--adjustments`) exactly as an export to `format` does: the same load, patches,
 /// GPU render, output colour space and encoder, on a GPU device of its own.
-/// `long_edge` is an export resize (long edge, never enlarging). Unlike the
+/// `long_edge` is an export resize (long edge, never enlarging); `camera_profiles`
+/// is the "Camera profiles" setting. Unlike the
 /// export, which drops a mask it cannot build, this fails with the reason.
 #[doc(hidden)]
 pub fn dev_render(
@@ -30,12 +31,16 @@ pub fn dev_render(
     format: &str,
     long_edge: Option<u32>,
     jpeg_quality: u8,
+    camera_profiles: bool,
 ) -> Result<Vec<u8>, String> {
     static STATE: OnceLock<AppState> = OnceLock::new();
     let state = STATE.get_or_init(AppState::new);
     crate::adjustments::lens_correction::dev_init_lensfun_db();
     let context = headless_gpu_context()?;
-    let settings = AppSettings::default();
+    let settings = AppSettings {
+        use_camera_profiles: Some(camera_profiles),
+        ..AppSettings::default()
+    };
     let export_settings: ExportSettings = serde_json::from_value(json!({
         "jpegQuality": jpeg_quality,
         "keepMetadata": false,

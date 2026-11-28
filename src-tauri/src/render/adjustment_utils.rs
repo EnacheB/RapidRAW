@@ -280,7 +280,7 @@ fn uses_baseline_exposure(adjustments: &Value) -> bool {
 
 pub fn effective_baseline_exposure(
     adjustments: &Value,
-    as_shot: AsShot,
+    as_shot: &AsShot,
     options: BaselineOptions,
 ) -> f32 {
     if uses_baseline_exposure(adjustments) {

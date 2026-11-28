@@ -56,6 +56,15 @@ export interface WaveformData {
   width: number;
 }
 
+export interface HistogramData {
+  red: number[];
+  green: number[];
+  blue: number[];
+  luma: number[];
+  /** What the curves act on, on the Curves graph's axis (scene light before the rendering). */
+  curve?: HistogramData;
+}
+
 export interface ChannelConfig {
   [index: string]: ColorData;
   [ActiveChannel.Luma]: ColorData;

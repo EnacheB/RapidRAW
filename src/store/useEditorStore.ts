@@ -9,7 +9,7 @@ import {
   SelectedImage,
   WaveformData,
   BrushSettings,
-  ChannelConfig,
+  HistogramData,
   OverlayMode,
   type SpeedEditTarget,
   type ImageDefaults,
@@ -62,7 +62,7 @@ interface EditorState {
   originalPreview: { path: string; url: string | null } | null;
 
   // Analytics
-  histogram: ChannelConfig | null;
+  histogram: HistogramData | null;
   waveform: WaveformData | null;
   isWaveformVisible: boolean;
   scopeWhite: number;

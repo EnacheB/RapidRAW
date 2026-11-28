@@ -64,6 +64,7 @@ pub fn send(
             (0, 0),
             size,
             HALF_FLOAT_BYTES,
+            None,
         )
     });
     let (buffer, row_stride) = match copied {
@@ -89,6 +90,7 @@ pub fn send(
         height: size.1,
         row_stride,
         half_float: true,
+        has_curve_histogram: false,
         peak: if headroom.is_hdr() {
             space.curve().encode(headroom.ratio())
         } else {

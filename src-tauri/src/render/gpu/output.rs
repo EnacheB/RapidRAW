@@ -319,6 +319,7 @@ fn process_and_get_dynamic_image_inner(
             (out_x, out_y),
             (out_w, out_h),
             if output_precision.is_high() { 8 } else { 4 },
+            Some(&processor.curve_histogram),
         ));
         submit_final_encoder = true;
     }
@@ -389,6 +390,7 @@ fn process_and_get_dynamic_image_inner(
                 row_stride,
                 half_float: output_precision.is_high(),
                 peak: output_peak,
+                has_curve_histogram: true,
             });
         } else {
             if let RenderedPixels::U8(pixels) = &processed_pixels {
@@ -402,6 +404,10 @@ fn process_and_get_dynamic_image_inner(
                         peak: 1.0,
                         space: analytics.space,
                     },
+                    curve_histogram: processor
+                        .read_curve_histogram()
+                        .inspect_err(|e| log::warn!("Curves histogram not read: {e}"))
+                        .ok(),
                     compute_waveform: analytics.compute_waveform,
                     active_waveform_channel: analytics.active_waveform_channel,
                 });

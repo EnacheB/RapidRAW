@@ -202,6 +202,8 @@ struct AllAdjustments {
     tile_offset_x: u32,
     tile_offset_y: u32,
     mask_atlas_cols: u32,
+    // Image pixels this render owns, [x0, y0, x1, y1): a tile without its overlap.
+    owned_region: vec4<u32>,
 }
 
 struct HslRange {
@@ -238,6 +240,9 @@ const HSL_RANGES: array<HslRange, 8> = array<HslRange, 8>(
 @group(0) @binding(13) var tone_base_texture: texture_2d<f32>;
 @group(0) @binding(14) var haze_texture: texture_2d<f32>;
 @group(0) @binding(15) var airlight_texture: texture_2d<f32>;
+// The Curves graph's histogram: what the curves act on, on the graph's axis. Luma, red,
+// green and blue, 256 bins each, counted for every 4th pixel each way.
+@group(0) @binding(17) var<storage, read_write> curve_histogram: array<atomic<u32>, 1024>;
 
 const GF_LUMA_FLOOR: f32 = 1.0e-4;
 const HZ_OMEGA: f32 = 0.95;
@@ -1887,36 +1892,61 @@ fn has_curve(src: u32, ch: u32) -> bool {
     return count >= 2u && !is_default_curve(src, ch, count);
 }
 
-fn apply_extended_curve(val: f32, src: u32, ch: u32) -> f32 {
-    let inside = clamp(val, 0.0, 1.0);
-    return apply_curve(inside, src, ch, curve_count(src, ch)) + val - inside;
+// Curves act on scene light, just before the rendering. The graph's axis is that light
+// encoded as sRGB, as a display encodes a picture, so a curve reads like one drawn on the
+// picture: black at 0, mid-grey (0.18) at 0.46 and 1.0 (a RAW's white at zero exposure)
+// at the top. Light past the top carries on along the slope the curve ends with, so
+// nothing is cut off; a curve that ends before the top stays flat after its last point,
+// as drawn. Below black (noise) values keep their offset from the curve's black.
+fn apply_scene_curve(v: f32, src: u32, ch: u32, count: u32) -> f32 {
+    let x = linear_to_srgb_extended(vec3<f32>(v)).x;
+    let last = curve_point(src, ch, count - 1u);
+    var y: f32;
+    if (x > 1.0 && last.x >= 255.0) {
+        let prev = curve_point(src, ch, count - 2u);
+        let slope = (last.y - prev.y) / max(0.001, last.x - prev.x);
+        y = max(0.0, (last.y + (x - 1.0) * 255.0 * slope) / 255.0);
+    } else {
+        y = apply_curve(x, src, ch, count);
+    }
+    return srgb_to_linear(vec3<f32>(y)).x + min(v, 0.0);
 }
 
+fn curve_histogram_bin(v: f32) -> u32 {
+    return u32(round(clamp(linear_to_srgb_extended(vec3<f32>(v)).x, 0.0, 1.0) * 255.0));
+}
+
+fn count_for_curve_histogram(c: vec3<f32>) {
+    atomicAdd(&curve_histogram[curve_histogram_bin(get_luma(c))], 1u);
+    atomicAdd(&curve_histogram[256u + curve_histogram_bin(c.r)], 1u);
+    atomicAdd(&curve_histogram[512u + curve_histogram_bin(c.g)], 1u);
+    atomicAdd(&curve_histogram[768u + curve_histogram_bin(c.b)], 1u);
+}
+
+// The luma curve maps the pixel's luminance and scales R, G and B together to match, so
+// hue and saturation are left to the rendering. Whatever the curve does at black is added
+// as neutral light rather than scaled: scaling a near-black pixel up to a lifted black
+// would blow its colour noise up into speckle. The R, G and B curves bend each channel,
+// which is what they are for; they are the sRGB primaries' channels, as the graph says.
 fn apply_all_curves(color: vec3<f32>, src: u32) -> vec3<f32> {
-    let display = clamp(color, vec3<f32>(0.0), vec3<f32>(adjustments.global.display_peak));
+    var c = color;
+    if (has_curve(src, 0u)) {
+        let count = curve_count(src, 0u);
+        let black = apply_scene_curve(0.0, src, 0u, count);
+        let y = max(get_luma(c), 1e-5);
+        c = c * ((apply_scene_curve(y, src, 0u, count) - black) / y) + black;
+    }
     let has_red = has_curve(src, 1u);
     let has_green = has_curve(src, 2u);
     let has_blue = has_curve(src, 3u);
-    if (!(has_curve(src, 0u) || has_red || has_green || has_blue)) {
-        return display;
+    if (has_red || has_green || has_blue) {
+        var s = WORKING_TO_SRGB * c;
+        if (has_red) { s.r = apply_scene_curve(s.r, src, 1u, curve_count(src, 1u)); }
+        if (has_green) { s.g = apply_scene_curve(s.g, src, 2u, curve_count(src, 2u)); }
+        if (has_blue) { s.b = apply_scene_curve(s.b, src, 3u, curve_count(src, 3u)); }
+        c = SRGB_TO_WORKING * s;
     }
-
-    let srgb = working_to_extended_srgb(srgb_to_linear(display));
-    var r = apply_extended_curve(srgb.r, src, 0u);
-    var g = apply_extended_curve(srgb.g, src, 0u);
-    var b = apply_extended_curve(srgb.b, src, 0u);
-
-    if (has_red) {
-        r = apply_extended_curve(r, src, 1u);
-    }
-    if (has_green) {
-        g = apply_extended_curve(g, src, 2u);
-    }
-    if (has_blue) {
-        b = apply_extended_curve(b, src, 3u);
-    }
-
-    return display_encode(extended_srgb_to_working(vec3<f32>(r, g, b)));
+    return c;
 }
 
 fn get_mask_influence(mask_index: u32, coords: vec2<u32>) -> f32 {
@@ -2350,6 +2380,20 @@ fn main(
         }
     }
 
+    let owned = adjustments.owned_region;
+    if (all(absolute_coord % 4u == vec2<u32>(0u)) && all(absolute_coord >= owned.xy) && all(absolute_coord < owned.zw)) {
+        count_for_curve_histogram(composite_rgb_linear);
+    }
+    composite_rgb_linear = apply_all_curves(composite_rgb_linear, CURVE_SRC_GLOBAL);
+
+    for (var i = 0u; has_feature(F_MASKS) && i < adjustments.mask_count; i = i + 1u) {
+        let influence = get_mask_influence(i, absolute_coord);
+        if (influence > 0.001) {
+            let mask_curved = apply_all_curves(composite_rgb_linear, i);
+            composite_rgb_linear = mix(composite_rgb_linear, mask_curved, influence);
+        }
+    }
+
     let default_tonemapped = display_transform(composite_rgb_linear);
     var base_srgb: vec3<f32>;
     let is_scene_lut = (has_feature(F_LUT) && adjustments.global.has_lut == 1u && adjustments.global.lut_is_scene_referred == 1u);
@@ -2369,15 +2413,7 @@ fn main(
 
     base_srgb = apply_filmic_exposure(base_srgb, t_brightness);
 
-    var final_rgb = apply_all_curves(base_srgb, CURVE_SRC_GLOBAL);
-
-    for (var i = 0u; has_feature(F_MASKS) && i < adjustments.mask_count; i = i + 1u) {
-        let influence = get_mask_influence(i, absolute_coord);
-        if (influence > 0.001) {
-            let mask_curved_srgb = apply_all_curves(final_rgb, i);
-            final_rgb = mix(final_rgb, mask_curved_srgb, influence);
-        }
-    }
+    var final_rgb = clamp(base_srgb, vec3<f32>(0.0), vec3<f32>(adjustments.global.display_peak));
 
     if (is_monochrome) {
         final_rgb = apply_monochrome_toning(get_luma(final_rgb), adjustments.global.monochrome);

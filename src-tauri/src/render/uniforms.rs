@@ -251,6 +251,9 @@ pub struct AllAdjustments {
     pub tile_offset_x: u32,
     pub tile_offset_y: u32,
     pub mask_atlas_cols: u32,
+    /// Image pixels this render owns, `[x0, y0, x1, y1)`: a tile's own area without the
+    /// overlap it shares with its neighbours, so per-image counts see each pixel once.
+    pub owned_region: [u32; 4],
 }
 
 struct AdjustmentScales {
@@ -1130,5 +1133,6 @@ pub fn get_all_adjustments_from_json(
         tile_offset_x: 0,
         tile_offset_y: 0,
         mask_atlas_cols: 1,
+        owned_region: [0, 0, u32::MAX, u32::MAX],
     }
 }

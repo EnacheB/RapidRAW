@@ -5,7 +5,7 @@ import { toast } from 'react-toastify';
 import { Status } from '../types/export';
 import { Invokes } from '../types/invokes';
 import { Progress } from '../types/library';
-import { ImageDefaults, WaveformData } from '../types/editor';
+import { HistogramData, ImageDefaults, WaveformData } from '../types/editor';
 import { Adjustments, MaskContainer } from '../utils/adjustments';
 import { AiJobsStatus, JobKind, JobStatus, useProcessStore } from '../store/useProcessStore';
 import { useEditorStore } from '../store/useEditorStore';
@@ -41,9 +41,9 @@ const parseAnalyticsPacket = async (buffer: ArrayBuffer) => {
   const sdrWhite = view.getFloat32(offset, true);
   offset += 4;
 
-  const bins = readU32();
-  let histogram: { red: number[]; green: number[]; blue: number[]; luma: number[] } | null = null;
-  if (bins > 0) {
+  const readHistogram = (): HistogramData | null => {
+    const bins = readU32();
+    if (bins === 0) return null;
     const readChannel = () => {
       const channel = new Array<number>(bins);
       for (let i = 0; i < bins; i++) {
@@ -52,8 +52,11 @@ const parseAnalyticsPacket = async (buffer: ArrayBuffer) => {
       }
       return channel;
     };
-    histogram = { red: readChannel(), green: readChannel(), blue: readChannel(), luma: readChannel() };
-  }
+    return { red: readChannel(), green: readChannel(), blue: readChannel(), luma: readChannel() };
+  };
+  // The finished picture's histogram, then the Curves graph's.
+  const histogram = readHistogram();
+  if (histogram) histogram.curve = readHistogram() ?? undefined;
 
   const width = readU32();
   const height = readU32();

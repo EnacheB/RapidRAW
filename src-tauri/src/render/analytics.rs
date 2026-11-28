@@ -6,6 +6,37 @@ pub struct HistogramData {
     green: Vec<f32>,
     blue: Vec<f32>,
     luma: Vec<f32>,
+    /// What the curves act on, on the Curves graph's axis: scene light before the
+    /// rendering, so it differs from the finished picture's histogram above.
+    curve: Option<Box<HistogramData>>,
+}
+
+impl HistogramData {
+    /// Smooths and scales bin counts for drawing.
+    fn from_counts(red: &[u32], green: &[u32], blue: &[u32], luma: &[u32]) -> Self {
+        let finish = |counts: &[u32]| {
+            let mut bins: Vec<f32> = counts.iter().map(|&c| c as f32).collect();
+            apply_gaussian_smoothing(&mut bins, 2.0);
+            normalize_histogram_range(&mut bins, 0.99);
+            bins
+        };
+        Self {
+            red: finish(red),
+            green: finish(green),
+            blue: finish(blue),
+            luma: finish(luma),
+            curve: None,
+        }
+    }
+
+    /// Adds the shader's counts for the Curves graph: luma, red, green and blue, 256 each.
+    pub fn with_curve_histogram(self, counts: &[u32]) -> Self {
+        let [luma, red, green, blue] = [0, 1, 2, 3].map(|i| &counts[i * 256..(i + 1) * 256]);
+        Self {
+            curve: Some(Box::new(Self::from_counts(red, green, blue, luma))),
+            ..self
+        }
+    }
 }
 
 pub enum AnalyticsPixels {
@@ -98,26 +129,8 @@ pub fn calculate_histogram(frame: &AnalyticsFrame) -> Result<HistogramData, Stri
             a
         });
 
-    let [mut red, mut green, mut blue, mut luma] =
-        counts.map(|channel| channel.map(|c| c as f32).to_vec());
-
-    let smoothing_sigma = 2.0;
-    apply_gaussian_smoothing(&mut red, smoothing_sigma);
-    apply_gaussian_smoothing(&mut green, smoothing_sigma);
-    apply_gaussian_smoothing(&mut blue, smoothing_sigma);
-    apply_gaussian_smoothing(&mut luma, smoothing_sigma);
-
-    normalize_histogram_range(&mut red, 0.99);
-    normalize_histogram_range(&mut green, 0.99);
-    normalize_histogram_range(&mut blue, 0.99);
-    normalize_histogram_range(&mut luma, 0.99);
-
-    Ok(HistogramData {
-        red,
-        green,
-        blue,
-        luma,
-    })
+    let [red, green, blue, luma] = &counts;
+    Ok(HistogramData::from_counts(red, green, blue, luma))
 }
 
 fn apply_gaussian_smoothing(histogram: &mut [f32], sigma: f32) {
@@ -213,10 +226,17 @@ pub fn encode_analytics_packet(
 
     match histogram {
         Some(h) => {
-            put_u32(&mut out, h.red.len());
-            for channel in [&h.red, &h.green, &h.blue, &h.luma] {
-                for v in channel.iter() {
-                    out.extend_from_slice(&v.to_le_bytes());
+            // The finished picture's histogram, then the Curves graph's (0 bins: none).
+            for h in [Some(h), h.curve.as_deref()] {
+                let Some(h) = h else {
+                    put_u32(&mut out, 0);
+                    continue;
+                };
+                put_u32(&mut out, h.red.len());
+                for channel in [&h.red, &h.green, &h.blue, &h.luma] {
+                    for v in channel.iter() {
+                        out.extend_from_slice(&v.to_le_bytes());
+                    }
                 }
             }
         }

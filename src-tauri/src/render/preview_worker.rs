@@ -444,7 +444,13 @@ pub fn start_analytics_worker(app_handle: tauri::AppHandle) {
             last_run = Some(std::time::Instant::now());
 
             let frame = job.frame.into_srgb();
-            let histogram_data = calculate_histogram(&frame).ok();
+            let histogram_data =
+                calculate_histogram(&frame)
+                    .ok()
+                    .map(|histogram| match &job.curve_histogram {
+                        Some(counts) => histogram.with_curve_histogram(counts),
+                        None => histogram,
+                    });
 
             let waveform_data = if job.compute_waveform {
                 calculate_waveform(&frame, job.active_waveform_channel.as_deref()).ok()

@@ -271,6 +271,8 @@ pub enum PreviewTask {
 pub struct AnalyticsJob {
     pub path: String,
     pub frame: AnalyticsFrame,
+    /// Counts for the Curves graph's histogram, from the shader.
+    pub curve_histogram: Option<Vec<u32>>,
     pub compute_waveform: bool,
     pub active_waveform_channel: Option<String>,
 }

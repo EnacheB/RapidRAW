@@ -267,7 +267,12 @@ pub struct GpuProcessor {
     full_image_size: wgpu::Extent3d,
     display_textures: std::sync::Mutex<Option<Arc<DisplayTextures>>>,
     pub readback_pool: ReadbackPool,
+    /// Counts the shader makes for the Curves graph's histogram; each render starts it afresh.
+    pub curve_histogram: wgpu::Buffer,
 }
+
+/// Luma, red, green and blue counts, 256 bins each.
+pub const CURVE_HISTOGRAM_BYTES: u64 = 4 * 256 * 4;
 
 pub type ReadbackPool = Arc<std::sync::Mutex<Vec<wgpu::Buffer>>>;
 
@@ -289,10 +294,13 @@ pub fn copy_to_readback(
     origin: (u32, u32),
     size: (u32, u32),
     bytes_per_pixel: u32,
+    curve_histogram: Option<&wgpu::Buffer>,
 ) -> (wgpu::Buffer, usize) {
     let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
     let padded_bytes_per_row = (bytes_per_pixel * size.0 + align - 1) & !(align - 1);
-    let buffer_size = (padded_bytes_per_row * size.1) as u64;
+    let pixel_bytes = (padded_bytes_per_row * size.1) as u64;
+    // The Curves graph's histogram rides along after the pixels, so one map reads both.
+    let buffer_size = pixel_bytes + curve_histogram.map_or(0, |_| CURVE_HISTOGRAM_BYTES);
     let pooled = {
         let mut pool = pool.lock().unwrap_or_else(|e| e.into_inner());
         pool.iter()
@@ -332,6 +340,9 @@ pub fn copy_to_readback(
             depth_or_array_layers: 1,
         },
     );
+    if let Some(histogram) = curve_histogram {
+        encoder.copy_buffer_to_buffer(histogram, 0, &buffer, pixel_bytes, CURVE_HISTOGRAM_BYTES);
+    }
     (buffer, padded_bytes_per_row as usize)
 }
 
@@ -368,6 +379,8 @@ pub struct AnalyticsReadback {
     pub row_stride: usize,
     pub half_float: bool,
     pub peak: f32,
+    /// The buffer holds the Curves graph's histogram after the pixels.
+    pub has_curve_histogram: bool,
 }
 
 pub fn analytics_readback_sender() -> &'static std::sync::mpsc::Sender<AnalyticsReadback> {
@@ -409,6 +422,12 @@ fn complete_analytics_readback(readback: AnalyticsReadback) {
 
     if let Ok(Ok(())) = rx.recv() {
         let analytics = readback.analytics;
+        let curve_histogram = readback.has_curve_histogram.then(|| {
+            let pixel_bytes = readback.row_stride * readback.height as usize;
+            bytemuck::pod_collect_to_vec(
+                &readback.buffer.slice(..).get_mapped_range()[pixel_bytes..],
+            )
+        });
         let mapped = PooledReadback {
             view: Some(readback.buffer.slice(..).get_mapped_range()),
             buffer: readback.buffer,
@@ -438,6 +457,7 @@ fn complete_analytics_readback(readback: AnalyticsReadback) {
                 peak: readback.peak,
                 space: analytics.space,
             },
+            curve_histogram,
             compute_waveform: analytics.compute_waveform,
             active_waveform_channel: analytics.active_waveform_channel,
         });
@@ -562,6 +582,14 @@ impl GpuProcessor {
             view_formats: &[],
         });
         let tile_output_texture_view = tile_output_texture.create_view(&Default::default());
+        let curve_histogram = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Curve Histogram Buffer"),
+            size: CURVE_HISTOGRAM_BYTES,
+            usage: wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_SRC
+                | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
 
         Ok(Self {
             context,
@@ -586,6 +614,7 @@ impl GpuProcessor {
             full_image_size,
             display_textures: std::sync::Mutex::new(None),
             readback_pool: Arc::new(std::sync::Mutex::new(Vec::new())),
+            curve_histogram,
         })
     }
 
@@ -1594,6 +1623,24 @@ impl GpuProcessor {
         }
     }
 
+    /// The Curves graph's histogram counts from the last render: luma, red, green and
+    /// blue, 256 bins each.
+    pub fn read_curve_histogram(&self) -> Result<Vec<u32>, String> {
+        let device = &self.context.device;
+        let staging = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Curve Histogram Readback"),
+            size: CURVE_HISTOGRAM_BYTES,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_buffer_to_buffer(&self.curve_histogram, 0, &staging, 0, CURVE_HISTOGRAM_BYTES);
+        self.context.queue.submit(Some(encoder.finish()));
+        read_buffer(&self.context, &staging, |bytes| {
+            bytemuck::pod_collect_to_vec(bytes)
+        })
+    }
+
     fn high_precision_pipeline(&self, precision: RenderOutputPrecision) -> &HighPrecisionPipeline {
         let slot = if precision == RenderOutputPrecision::SixteenBit {
             &self.pipelines.sixteen_bit_pipeline
@@ -1799,6 +1846,12 @@ impl GpuProcessor {
         const TILE_SIZE: u32 = 2048;
         const TILE_OVERLAP: u32 = 128;
 
+        queue.write_buffer(
+            &self.curve_histogram,
+            0,
+            &[0; CURVE_HISTOGRAM_BYTES as usize],
+        );
+
         let output_len = if output_to_display {
             0
         } else {
@@ -1957,6 +2010,7 @@ impl GpuProcessor {
                 let mut tile_adjustments = adjustments;
                 tile_adjustments.tile_offset_x = input_x_start;
                 tile_adjustments.tile_offset_y = input_y_start;
+                tile_adjustments.owned_region = [x_start, y_start, x_end, y_end];
                 queue.write_buffer(
                     &self.adjustments_buffer,
                     0,
@@ -2036,6 +2090,10 @@ impl GpuProcessor {
                         .as_ref()
                         .unwrap_or(&self.pipelines.dummy_camera_profile_buffer)
                         .as_entire_binding(),
+                });
+                bind_group_entries.push(wgpu::BindGroupEntry {
+                    binding: 16 + MAX_MASK_BINDINGS,
+                    resource: self.curve_histogram.as_entire_binding(),
                 });
 
                 let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {

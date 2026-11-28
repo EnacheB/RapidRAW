@@ -285,7 +285,6 @@ export default function Controls() {
             <div className="grow w-full h-full p-3 pb-2 min-h-0">
               <ConnectedWaveform
                 setDisplayMode={setActiveWaveformChannel}
-                setAdjustments={setAdjustments}
                 theme={theme}
               />
             </div>

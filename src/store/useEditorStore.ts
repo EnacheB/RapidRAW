@@ -82,6 +82,8 @@ interface EditorState {
   // Tools State
   isRotationActive: boolean;
   overlayMode: OverlayMode;
+  /** The clipping warning overlay: a way of looking at the photo, not an edit. */
+  showClipping: boolean;
   overlayRotation: number;
   isStraightenActive: boolean;
   isAutoStraightening: boolean;
@@ -232,6 +234,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   isRotationActive: false,
   overlayMode: 'thirds',
+  showClipping: false,
   overlayRotation: 0,
   isStraightenActive: false,
   isAutoStraightening: false,

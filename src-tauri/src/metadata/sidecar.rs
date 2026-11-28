@@ -207,17 +207,20 @@ pub fn parse_sidecar(content: &str) -> Option<ImageMetadata> {
     Some(meta)
 }
 
+/// Drops keys older versions wrote into the adjustments that are not part of the recipe:
+/// XMP sync copied the rating there, and the clipping overlay was saved as an edit.
+/// Returns whether the sidecar should be rewritten: for the rating only, since every
+/// sidecar the editor saved holds `showClipping` and the next save drops it anyway.
 fn remove_legacy_rating(meta: &mut ImageMetadata) -> bool {
     let Some(adjustments) = meta.adjustments.as_object_mut() else {
         return false;
     };
-    if adjustments.remove("rating").is_none() {
-        return false;
-    }
+    adjustments.remove("showClipping");
+    let had_rating = adjustments.remove("rating").is_some();
     if adjustments.is_empty() {
         meta.adjustments = Value::Null;
     }
-    true
+    had_rating
 }
 
 fn heal_bloated_exif(meta: &mut ImageMetadata) -> bool {

@@ -47,6 +47,7 @@ export function useImageProcessing(
   const adjustments = useEditorStore((state) => state.adjustments);
   const previewOverride = useEditorStore((state) => state.previewOverride);
   const isWaveformVisible = useEditorStore((state) => state.isWaveformVisible);
+  const showClipping = useEditorStore((state) => state.showClipping);
   const displayRevision = useEditorStore((state) => state.displayRevision);
   const activeWaveformChannel = useEditorStore((state) => state.activeWaveformChannel);
   const displaySize = useEditorStore((state) => state.displaySize);
@@ -169,6 +170,8 @@ export function useImageProcessing(
       if (!currentPath) return;
 
       const { payload, markSent } = prepareAdjustmentsPayload(currentAdjustments);
+      // A view option, not an edit: it goes with the preview render only.
+      payload.showClipping = useEditorStore.getState().showClipping;
 
       const jobId = ++previewJobIdRef.current;
       const roi = calculateROI();
@@ -597,6 +600,7 @@ export function useImageProcessing(
     appSettings?.copyPasteSettings?.includedAdjustments,
     appSettings?.copyPasteSettings?.autoSync,
     isWaveformVisible,
+    showClipping,
     displayRevision,
   ]);
 

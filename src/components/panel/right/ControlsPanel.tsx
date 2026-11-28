@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
-import { RotateCcw, Copy, ClipboardPaste, PencilSparkles, ChartArea, LayoutList } from 'lucide-react';
+import { RotateCcw, Copy, ClipboardPaste, PencilSparkles, ChartArea, LayoutList, Camera } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
@@ -49,7 +49,7 @@ export default function Controls() {
   const { showContextMenu } = useContextMenu();
   const { isResizingWaveform, onToggleWaveform, setActiveWaveformChannel, handleWaveformResize } =
     useWaveformControls();
-  const { setAdjustments, handleAutoAdjustments, handleLutSelect } = useEditorActions();
+  const { setAdjustments, handleAutoAdjustments, handleMatchCamera, handleLutSelect } = useEditorActions();
 
   const { appSettings, theme } = useSettingsStore(
     useShallow((state) => ({
@@ -253,6 +253,14 @@ export default function Controls() {
           <PencilSparkles size={18} />
         </button>
         <button
+          className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          disabled={!selectedImage?.isRaw}
+          onClick={handleMatchCamera}
+          data-tooltip={t('editor.adjustments.tooltips.matchCamera')}
+        >
+          <Camera size={18} />
+        </button>
+        <button
           className={clsx(
             'p-2 rounded-full transition-colors',
             isWaveformVisible ? 'bg-surface hover:bg-card-active' : 'hover:bg-surface',
@@ -283,10 +291,7 @@ export default function Controls() {
             className="shrink-0 flex flex-col relative border-b border-surface overflow-hidden"
           >
             <div className="grow w-full h-full p-3 pb-2 min-h-0">
-              <ConnectedWaveform
-                setDisplayMode={setActiveWaveformChannel}
-                theme={theme}
-              />
+              <ConnectedWaveform setDisplayMode={setActiveWaveformChannel} theme={theme} />
             </div>
             <Resizer direction={Orientation.Horizontal} onMouseDown={handleWaveformResize} />
           </motion.div>

@@ -52,6 +52,85 @@ pub struct CommunityPreset {
     pub include_crop_transform: Option<bool>,
 }
 
+const SMALL_PREVIEW_DIM: u32 = 400;
+
+/// The loaded photo with `js_adjustments`, through the editor's GPU render at
+/// `SMALL_PREVIEW_DIM` on the long edge, without the clipping overlay.
+pub(crate) fn render_small_preview(
+    app_handle: &tauri::AppHandle,
+    state: &tauri::State<AppState>,
+    context: &crate::render::gpu::context::GpuContext,
+    loaded_image: &crate::app::state::LoadedImage,
+    js_adjustments: &Value,
+    caller_id: &str,
+) -> Result<DynamicImage, String> {
+    let preview = prepare_preview_source(
+        state,
+        context,
+        loaded_image,
+        js_adjustments,
+        SMALL_PREVIEW_DIM,
+        None,
+    )?;
+    let source = preview.render_source(js_adjustments);
+    let (scale_for_gpu, unscaled_crop_offset) = (preview.scale, preview.unscaled_crop_offset);
+    let (img_w, img_h) = source.size();
+
+    let mask_definitions = MaskDefinition::parse_all(js_adjustments);
+
+    let scaled_crop_offset = (
+        unscaled_crop_offset.0 * scale_for_gpu,
+        unscaled_crop_offset.1 * scale_for_gpu,
+    );
+
+    let mask_bitmaps = get_cached_or_generate_masks(
+        state,
+        &loaded_image.path,
+        &mask_definitions,
+        img_w,
+        img_h,
+        scale_for_gpu,
+        scaled_crop_offset,
+        js_adjustments,
+    )
+    .bitmaps;
+
+    let render = resolve_render_options_from_handle(app_handle, loaded_image.is_raw);
+    let mut all_adjustments = get_all_adjustments_from_json(
+        js_adjustments,
+        loaded_image.is_raw,
+        &loaded_image.as_shot,
+        render,
+    );
+    all_adjustments.global.show_clipping = 0;
+    let lut_path = js_adjustments["lutPath"].as_str();
+    let lut =
+        lut_path.and_then(|p| crate::adjustments::lut_processing::get_or_load_lut(state, p).ok());
+
+    process_and_get_dynamic_image(
+        context,
+        state,
+        &source,
+        RenderRequest {
+            adjustments: all_adjustments,
+            mask_bitmaps: &mask_bitmaps,
+            mask_cache_key: None,
+            lut,
+            camera_profile: loaded_image.as_shot.render_profile(&render),
+            roi: None,
+            hsl_probe: false,
+            motion_blur: crate::effects::motion_blur::MotionBlurs::new(
+                &loaded_image.path,
+                js_adjustments,
+                (img_w, img_h),
+                scaled_crop_offset,
+                loaded_image.image.width().max(loaded_image.image.height()) as f32 * scale_for_gpu,
+            ),
+        },
+        caller_id,
+    )
+}
+
 #[tauri::command]
 pub async fn generate_preset_preview(
     js_adjustments: serde_json::Value,
@@ -67,8 +146,6 @@ pub async fn generate_preset_preview(
             .unwrap()
             .clone()
             .ok_or("No original image loaded for preset preview")?;
-        let is_raw = loaded_image.is_raw;
-
         let mut js_adjustments = js_adjustments;
         if crate::ai::jobs::has_ai_results(&js_adjustments) {
             let (source_path, sidecar_path) =
@@ -84,68 +161,12 @@ pub async fn generate_preset_preview(
             }
         }
 
-        const PRESET_PREVIEW_DIM: u32 = 400;
-
-        let preview = prepare_preview_source(
+        let processed_image = render_small_preview(
+            &app_handle,
             &state,
             &context,
             &loaded_image,
             &js_adjustments,
-            PRESET_PREVIEW_DIM,
-            None,
-        )?;
-        let source = preview.render_source(&js_adjustments);
-        let (scale_for_gpu, unscaled_crop_offset) = (preview.scale, preview.unscaled_crop_offset);
-        let (img_w, img_h) = source.size();
-
-        let mask_definitions = MaskDefinition::parse_all(&js_adjustments);
-
-        let scaled_crop_offset = (
-            unscaled_crop_offset.0 * scale_for_gpu,
-            unscaled_crop_offset.1 * scale_for_gpu,
-        );
-
-        let mask_bitmaps = get_cached_or_generate_masks(
-            &state,
-            &loaded_image.path,
-            &mask_definitions,
-            img_w,
-            img_h,
-            scale_for_gpu,
-            scaled_crop_offset,
-            &js_adjustments,
-        )
-        .bitmaps;
-
-        let render = resolve_render_options_from_handle(&app_handle, is_raw);
-        let mut all_adjustments =
-            get_all_adjustments_from_json(&js_adjustments, is_raw, &loaded_image.as_shot, render);
-        all_adjustments.global.show_clipping = 0;
-        let lut_path = js_adjustments["lutPath"].as_str();
-        let lut = lut_path
-            .and_then(|p| crate::adjustments::lut_processing::get_or_load_lut(&state, p).ok());
-
-        let processed_image = process_and_get_dynamic_image(
-            &context,
-            &state,
-            &source,
-            RenderRequest {
-                adjustments: all_adjustments,
-                mask_bitmaps: &mask_bitmaps,
-                mask_cache_key: None,
-                lut,
-                camera_profile: loaded_image.as_shot.render_profile(&render),
-                roi: None,
-                hsl_probe: false,
-                motion_blur: crate::effects::motion_blur::MotionBlurs::new(
-                    &loaded_image.path,
-                    &js_adjustments,
-                    (img_w, img_h),
-                    scaled_crop_offset,
-                    loaded_image.image.width().max(loaded_image.image.height()) as f32
-                        * scale_for_gpu,
-                ),
-            },
             "generate_preset_preview",
         )?;
 

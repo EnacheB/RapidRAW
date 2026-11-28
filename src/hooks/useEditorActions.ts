@@ -259,6 +259,19 @@ export function useEditorActions() {
     [setAdjustments],
   );
 
+  // Exposure and Shadows that make the photo's rendering match the camera's own JPEG.
+  const handleMatchCamera = useCallback(async () => {
+    if (!useEditorStore.getState().selectedImage?.isReady) return;
+    try {
+      const matched: Partial<Adjustments> = await invoke(Invokes.MatchCamera, {
+        jsAdjustments: useEditorStore.getState().adjustments,
+      });
+      setAdjustments((prev: Adjustments) => ({ ...prev, ...matched }), t('editor.adjustments.tooltips.matchCamera'));
+    } catch (err) {
+      toast.error(`Match camera failed: ${err}`);
+    }
+  }, [setAdjustments, t]);
+
   const handleAutoAdjustments = useCallback(
     async (mode: AutoAdjustMode = AutoAdjustMode.Normal) => {
       const selectedImage = useEditorStore.getState().selectedImage;
@@ -560,6 +573,7 @@ export function useEditorActions() {
     setAdjustments,
     handleRotate,
     handleAutoAdjustments,
+    handleMatchCamera,
     handleAutoStraighten,
     handleAutoStraightenPaths,
     handleLutSelect,

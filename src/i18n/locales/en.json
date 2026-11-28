@@ -523,6 +523,7 @@
       "title": "Adjustments",
       "tooltips": {
         "autoAdjust": "Auto Adjust Image",
+        "matchCamera": "Match Camera JPEG (sets Exposure and Shadows)",
         "hideFromPanel": "Hide from Panel",
         "resetAdjustments": "Reset Adjustments",
         "showInPanel": "Show in Panel",

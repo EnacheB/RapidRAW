@@ -5,6 +5,7 @@ export enum Invokes {
   ApplyAutoAdjustmentsToPaths = 'apply_auto_adjustments_to_paths',
   ApplyAutoStraightenToPaths = 'apply_auto_straighten_to_paths',
   CalculateAutoAdjustments = 'calculate_auto_adjustments',
+  MatchCamera = 'match_camera',
   SampleWhiteBalance = 'sample_white_balance',
   SampleMaskReference = 'sample_mask_reference',
   FindCloneSource = 'find_clone_source',

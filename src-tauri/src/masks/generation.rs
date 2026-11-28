@@ -71,6 +71,27 @@ pub struct MaskDefinition {
 }
 
 impl MaskDefinition {
+    /// The masks of an adjustments JSON. A mask that does not parse is left out on its
+    /// own and logged, so one broken mask does not drop the others.
+    pub fn parse_all(adjustments: &Value) -> Vec<Self> {
+        let Some(masks) = adjustments.get("masks").and_then(Value::as_array) else {
+            return Vec::new();
+        };
+        masks
+            .iter()
+            .filter_map(
+                |mask| match <Self as serde::Deserialize>::deserialize(mask) {
+                    Ok(definition) => Some(definition),
+                    Err(e) => {
+                        let name = mask.get("name").and_then(Value::as_str).unwrap_or("?");
+                        log::warn!("Mask '{name}' left out: {e}");
+                        None
+                    }
+                },
+            )
+            .collect()
+    }
+
     pub fn requires_warped_image(&self) -> bool {
         self.sub_masks
             .iter()

@@ -264,6 +264,9 @@ fn process_and_get_dynamic_image_inner(
     if let Some(pass) = mask_pass {
         pass(&cache.texture_view, &mask_view)?;
     }
+    // Camera colour comes first: everything from here on reads the balanced input.
+    let balanced = processor.white_balanced(cache, &request)?;
+    let cache = balanced.as_deref().unwrap_or(cache);
     let motion = processor.motion_blurred(cache, &request, &mask_view)?;
     let (input, mask_view) = match &motion {
         Some(blurred) => (

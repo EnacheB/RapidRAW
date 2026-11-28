@@ -248,6 +248,8 @@ pub struct GpuProcessor {
     mask_cache: std::sync::Mutex<Option<MaskCache>>,
     motion_cache: std::sync::Mutex<Vec<(u64, Arc<MotionBlurred>)>>,
     pixelate_cache: std::sync::Mutex<Vec<(u64, Arc<GpuImageEntry>)>>,
+    /// The white-balanced input of each source in use: (source id, pass key, input).
+    white_balance_cache: std::sync::Mutex<Vec<(u64, u64, Arc<GpuImageEntry>)>>,
     motion_grain: std::sync::Mutex<Vec<(u64, f32)>>,
     lut_cache: std::sync::Mutex<Option<LutCache>>,
     ping_pong_view: wgpu::TextureView,
@@ -560,6 +562,7 @@ impl GpuProcessor {
             mask_cache: std::sync::Mutex::new(None),
             motion_cache: std::sync::Mutex::new(Vec::new()),
             pixelate_cache: std::sync::Mutex::new(Vec::new()),
+            white_balance_cache: std::sync::Mutex::new(Vec::new()),
             motion_grain: std::sync::Mutex::new(Vec::new()),
             lut_cache: std::sync::Mutex::new(None),
             ping_pong_view,
@@ -1338,6 +1341,61 @@ impl GpuProcessor {
             sampler: sampler.clone(),
         });
         (view, sampler)
+    }
+
+    /// `input` balanced for the request's white (`render/white_balance.rs`), with maps
+    /// of its own; None when it is balanced as it is.
+    pub fn white_balanced(
+        &self,
+        input: &GpuImageEntry,
+        request: &RenderRequest,
+    ) -> Result<Option<Arc<GpuImageEntry>>, String> {
+        let Some(pass) =
+            crate::render::white_balance::WhiteBalancePass::new(&request.adjustments.global)
+        else {
+            return Ok(None);
+        };
+        let key = pass.cache_key(input.id);
+        let mut cache = self
+            .white_balance_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some((_, _, entry)) = cache.iter().find(|(_, k, _)| *k == key) {
+            return Ok(Some(Arc::clone(entry)));
+        }
+        // One white per source: a moved white replaces the last.
+        cache.retain(|(source, _, _)| *source != input.id);
+        let size = (input.width, input.height);
+        let output = crate::render::gpu::compute::encode(&self.context, |enc| {
+            pass.encode(enc, &input.texture_view, size)
+        })?;
+        let guided = self.build_guided_coeffs(
+            &output.view,
+            input.width,
+            input.height,
+            input.is_raw,
+            input.footage,
+        );
+        let entry = Arc::new(GpuImageEntry {
+            id: NEXT_GPU_IMAGE_ID.fetch_add(1, Ordering::Relaxed),
+            texture: output.texture.clone(),
+            texture_view: output.view.clone(),
+            gf_coeffs_view: guided.coeffs,
+            tone_base_view: guided.tone_base,
+            haze_view: guided.haze,
+            airlight_view: guided.airlight,
+            is_raw: input.is_raw,
+            footage: input.footage,
+            width: input.width,
+            height: input.height,
+            transform_key: input.transform_key,
+            source_identity: input.source_identity,
+        });
+        if cache.len() >= GPU_IMAGE_CACHE_ENTRIES {
+            cache.remove(0);
+        }
+        cache.push((input.id, key, Arc::clone(&entry)));
+        Ok(Some(entry))
     }
 
     fn main_pipeline_for(

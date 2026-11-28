@@ -1,4 +1,5 @@
 use crate::decode::as_shot::AsShot;
+use crate::decode::camera_colour::CameraColour;
 use crate::decode::white_balance::{self, WhiteBalance};
 use crate::masks::generation::MaskDefinition;
 use crate::render::adjustment_utils::{effective_baseline_exposure, is_tool_active};
@@ -142,6 +143,10 @@ pub struct GlobalAdjustments {
     pub output_transfer: [f32; 4],
     pub wb_rgb_to_lms_matrix: GpuMat3,
     pub wb_lms_to_rgb_matrix: GpuMat3,
+    /// The photo's white balance, working space to working space. It is for the white
+    /// balance pass (`render/white_balance.rs`), which runs before the shader; the
+    /// shader does not read it.
+    pub wb_matrix: GpuMat3,
 
     pub source_peak: f32,
     _pad_cg2: f32,
@@ -527,10 +532,24 @@ fn mat3_to_gpu_mat3(m: Mat3) -> GpuMat3 {
     }
 }
 
+impl From<Mat3> for GpuMat3 {
+    fn from(m: Mat3) -> Self {
+        mat3_to_gpu_mat3(m)
+    }
+}
+
+impl GpuMat3 {
+    pub fn to_mat3(&self) -> Mat3 {
+        let column = |c: [f32; 4]| glam::Vec3::new(c[0], c[1], c[2]);
+        Mat3::from_cols(column(self.col0), column(self.col1), column(self.col2))
+    }
+}
+
 fn get_global_adjustments_from_json(
     js_adjustments: &serde_json::Value,
     is_raw: bool,
     white_balance_gains: [f32; 3],
+    white_balance_matrix: GpuMat3,
     baseline_exposure: f32,
     render: RenderOptions,
     source_peak: f32,
@@ -791,6 +810,7 @@ fn get_global_adjustments_from_json(
         output_transfer: output.curve.uniform(),
         wb_rgb_to_lms_matrix: mat3_to_gpu_mat3(rgb_to_lms),
         wb_lms_to_rgb_matrix: mat3_to_gpu_mat3(rgb_to_lms.inverse()),
+        wb_matrix: white_balance_matrix,
 
         source_peak,
         _pad_cg2: 0.0,
@@ -1035,6 +1055,8 @@ pub fn get_all_adjustments_from_json(
                 false,
                 AsShot {
                     exposure,
+                    // A negative conversion leaves no camera RGB to balance.
+                    camera: None,
                     ..as_shot
                 },
                 RenderOptions {
@@ -1050,10 +1072,25 @@ pub fn get_all_adjustments_from_json(
     } else {
         as_shot.white_balance
     };
+    // The photo's white, one matrix for the white balance pass. A RAW is balanced in
+    // camera RGB; every other image, and any RAW whose camera can't make the target
+    // grey, adapts in LMS. Masks adapt with LMS log gains in the shader, on top of it:
+    // the shader's own global gains stay zero.
+    let white_balance_matrix: GpuMat3 = match as_shot
+        .camera
+        .and_then(|camera| camera.white_balance(as_shot.white_balance, target_white_balance))
+    {
+        Some(matrix) => matrix.as_mat3().into(),
+        None if target_white_balance == as_shot.white_balance => GpuMat3::default(),
+        None => white_balance::adaptation_matrix(as_shot.white_balance, target_white_balance)
+            .as_mat3()
+            .into(),
+    };
     let global = get_global_adjustments_from_json(
         js_adjustments,
         is_raw,
-        white_balance::adaptation_log_gains(as_shot.white_balance, target_white_balance),
+        [0.0; 3],
+        white_balance_matrix,
         effective_baseline_exposure(js_adjustments, as_shot, render.baseline),
         render,
         as_shot.source_peak,

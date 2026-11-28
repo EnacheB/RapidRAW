@@ -100,6 +100,9 @@ struct GlobalAdjustments {
     output_transfer: vec4<f32>,
     wb_rgb_to_lms_matrix: mat3x3<f32>,
     wb_lms_to_rgb_matrix: mat3x3<f32>,
+    // The photo's white balance: applied by the white balance pass (white_balance.wgsl)
+    // to this shader's input, not here.
+    wb_matrix: mat3x3<f32>,
 
     source_peak: f32,
     _pad_cg2: f32,
@@ -881,6 +884,8 @@ fn apply_color_calibration(color: vec3<f32>, cal: ColorCalibrationSettings) -> v
     return SRGB_TO_WORKING * c;
 }
 
+// A mask's Temperature and Tint, on top of the photo's white: the input is balanced
+// for that already (white_balance.wgsl), so the global gains are zero.
 fn apply_white_balance(color: vec3<f32>, log_gains: vec3<f32>) -> vec3<f32> {
     if (all(log_gains == vec3<f32>(0.0))) {
         return color;

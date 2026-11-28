@@ -1,4 +1,5 @@
 use crate::decode::baseline_exposure::RawExposure;
+use crate::decode::camera_colour::CameraMatrices;
 use crate::decode::formats::is_raw_file;
 use crate::decode::white_balance::WhiteBalance;
 
@@ -17,6 +18,9 @@ pub struct AsShot {
     pub white_balance: WhiteBalance,
     pub exposure: RawExposure,
     pub source_peak: f32,
+    /// A RAW decoded to camera RGB (three-colour mosaics): what the white balance stage
+    /// goes back to.
+    pub camera: Option<CameraMatrices>,
 }
 
 impl AsShot {
@@ -25,6 +29,7 @@ impl AsShot {
             white_balance: WhiteBalance::reference(),
             exposure: RawExposure::default(),
             source_peak: 1.0,
+            camera: None,
         }
     }
 }

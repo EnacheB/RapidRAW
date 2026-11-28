@@ -74,10 +74,11 @@ pub enum Group {
     Flow,
     RangeMask,
     Stamps,
+    WhiteBalance,
 }
 
 impl Group {
-    const ALL: [Group; 12] = [
+    const ALL: [Group; 13] = [
         Group::Common,
         Group::Transform,
         Group::Relight,
@@ -90,6 +91,7 @@ impl Group {
         Group::Flow,
         Group::RangeMask,
         Group::Stamps,
+        Group::WhiteBalance,
     ];
 
     fn source(self) -> (&'static str, &'static [&'static str]) {
@@ -210,6 +212,10 @@ impl Group {
                 &[
                     "st_copy", "st_clone", "st_seed", "st_push", "st_pull", "st_relax", "st_heal",
                 ],
+            ),
+            Group::WhiteBalance => (
+                include_str!("../../shaders/white_balance.wgsl"),
+                &["wb_apply"],
             ),
         }
     }

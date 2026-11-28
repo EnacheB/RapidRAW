@@ -1,5 +1,6 @@
 use crate::adjustments::capture_sharpening::Capture;
 use crate::decode::as_shot::AsShot;
+use crate::decode::camera_colour::CameraMatrices;
 use crate::decode::demosaic::{Mosaic, white_level};
 use crate::decode::develop::{self, Camera, Finish};
 use crate::decode::hot_pixels::repair_hot_pixels;
@@ -575,7 +576,27 @@ pub fn read_as_shot(file_bytes: &[u8]) -> Option<AsShot> {
             is_monochrome,
         ),
         source_peak: 1.0,
+        camera: (!is_monochrome)
+            .then(|| camera_matrices(&raw_image))
+            .flatten(),
     })
+}
+
+/// The colour decode takes from the file for a three-colour mosaic, for the render's
+/// white balance to go back to camera RGB with (`CameraToWorking::new`'s matrix).
+fn camera_matrices(raw_image: &RawImage) -> Option<CameraMatrices> {
+    if is_linear_raw_format(raw_image) {
+        return None;
+    }
+    let matrices = &raw_image.color_matrix;
+    let illuminant_a = matrices
+        .get(&Illuminant::A)
+        .filter(|_| matrices.contains_key(&Illuminant::D65));
+    CameraMatrices::new(
+        cfa_white_balance(raw_image)?,
+        primary_color_matrix(raw_image)?,
+        illuminant_a.map(|a| a.as_slice()),
+    )
 }
 
 fn camera_neutral(raw_image: &RawImage) -> [f32; 4] {

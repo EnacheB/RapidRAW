@@ -1,4 +1,4 @@
-use crate::render::color_space::{BRADFORD, WHITE_D65, WORKING, chromaticity_to_xyz};
+use crate::render::color_space::{BRADFORD, WHITE_D65, WORKING, chromaticity_to_xyz, working_luma};
 use glam::{DMat3, DVec3, Mat3};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -182,9 +182,7 @@ impl WhiteBalance {
         }
 
         for _ in 0..20 {
-            let weight = ((1.0 / estimate.temperature - 1.0 / ILLUMINANT_D65_TEMPERATURE)
-                / (1.0 / ILLUMINANT_A_TEMPERATURE - 1.0 / ILLUMINANT_D65_TEMPERATURE))
-                .clamp(0.0, 1.0) as f32;
+            let weight = illuminant_a_weight(estimate.temperature) as f32;
             xyz_to_camera = xyz_to_camera_a
                 .iter()
                 .zip(xyz_to_camera_d65)
@@ -199,6 +197,14 @@ impl WhiteBalance {
         }
         Some((estimate, xyz_to_camera))
     }
+}
+
+/// Weight of a camera's illuminant A matrix, against its D65 one, for light of
+/// `temperature` (interpolated in mired, as the DNG SDK does).
+pub fn illuminant_a_weight(temperature: f64) -> f64 {
+    ((1.0 / temperature - 1.0 / ILLUMINANT_D65_TEMPERATURE)
+        / (1.0 / ILLUMINANT_A_TEMPERATURE - 1.0 / ILLUMINANT_D65_TEMPERATURE))
+        .clamp(0.0, 1.0)
 }
 
 fn camera_to_xyz(xyz_to_camera: &[f32]) -> Option<Vec<DVec3>> {
@@ -258,6 +264,15 @@ pub fn adaptation_log_gains(current: WhiteBalance, target: WhiteBalance) -> [f32
 
 pub fn rgb_to_lms() -> Mat3 {
     (BRADFORD * WORKING.to_xyz()).as_mat3()
+}
+
+/// The LMS adaptation from `current` to `target` as one working-space matrix. It keeps
+/// the luminance of white, so it moves colour and not brightness.
+pub fn adaptation_matrix(current: WhiteBalance, target: WhiteBalance) -> DMat3 {
+    let to_lms = BRADFORD * WORKING.to_xyz();
+    let matrix = to_lms.inverse() * DMat3::from_diagonal(current.lms() / target.lms()) * to_lms;
+    let luma = DVec3::from_array(working_luma().map(f64::from));
+    matrix * (1.0 / luma.dot(matrix * DVec3::ONE))
 }
 
 pub fn from_adjustments(adjustments: &Value, as_shot: WhiteBalance) -> WhiteBalance {

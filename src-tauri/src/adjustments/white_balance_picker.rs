@@ -1,4 +1,5 @@
 use crate::app::state::AppState;
+use crate::decode::camera_colour::{CameraColour, CameraMatrices};
 use crate::decode::white_balance::{self, WhiteBalance};
 use crate::render::color_space::srgb_decode;
 use crate::render::preview::cached_patched_image;
@@ -78,6 +79,7 @@ fn compute_white_balance_sample(
     image: &DynamicImage,
     is_raw: bool,
     as_shot: WhiteBalance,
+    camera: Option<CameraMatrices>,
     corners: &[UvPoint],
 ) -> Result<WhiteBalanceSample, String> {
     if corners.len() < 3 {
@@ -141,7 +143,12 @@ fn compute_white_balance_sample(
     let r = (sum[0] / count as f64) as f32;
     let g = (sum[1] / count as f64) as f32;
     let b = (sum[2] / count as f64) as f32;
-    let picked = white_balance::pick_white_balance([r as f64, g as f64, b as f64], as_shot)
+    let sample = [r as f64, g as f64, b as f64];
+    // The pixel is picked in the colour the render balances in, so it comes out grey.
+    let picked = camera
+        .and_then(|camera| camera.pick_white(sample))
+        .map(WhiteBalance::clamped)
+        .or_else(|| white_balance::pick_white_balance(sample, as_shot))
         .unwrap_or(as_shot);
 
     Ok(WhiteBalanceSample {
@@ -180,13 +187,15 @@ pub async fn sample_white_balance(
                 &adjustments,
             ),
         };
+        let is_raw = crate::adjustments::negative_conversion::effective_is_raw(
+            loaded_image.is_raw,
+            &adjustments,
+        );
         compute_white_balance_sample(
             &image,
-            crate::adjustments::negative_conversion::effective_is_raw(
-                loaded_image.is_raw,
-                &adjustments,
-            ),
+            is_raw,
             loaded_image.as_shot.white_balance,
+            loaded_image.as_shot.camera.filter(|_| is_raw),
             &corners,
         )
     })

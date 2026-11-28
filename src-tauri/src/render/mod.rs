@@ -16,3 +16,4 @@ pub mod preview_worker;
 pub mod source;
 pub mod text;
 pub mod uniforms;
+pub mod white_balance;

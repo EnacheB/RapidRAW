@@ -1,10 +1,13 @@
-# Fast culling: what the dropped feature did
+# Fast culling: what the fork's old feature did, and what is rebuilt
 
 The fork's "Fast culling" commit (32d4e0c7, on branch `local-pre-2026-11-27`) was
 dropped in the 2026-11-27 rebase: it rewrote upstream's `CullingView.tsx`, which
 upstream keeps changing, and depended on the dropped face-aware Auto (YuNet face
-detector). This is its spec, to rebuild fresh on the current upstream, preferably as
-its own view beside upstream's compare view so it stops conflicting.
+detector). This is its spec.
+
+**Rebuilt (2026-11-29):** the Cull view, as its own library view beside upstream's
+compare view (`library/cull_view.rs`, `FastCullView.tsx`, display mode `fastCull`).
+**Not rebuilt:** scenes and bursts, the face window, Reject closed eyes.
 
 **Goal:** cull a 1,000-photo RAW+JPEG shoot in passes, using upstream's stars,
 pick/reject flags and rating filter, at about 0.1 s per photo step.
@@ -22,6 +25,9 @@ pick/reject flags and rating filter, at about 0.1 s per photo step.
 - RGBA conversion runs on all cores (`to_rgba8` takes ~50 ms per 24 MP on one).
 - Keys: 1-5 rate, Shift+P picks, X rejects; each moves on to the next photo.
   Z or a click zooms to 100% (1 image pixel per device pixel); drag pans.
+- The folder's photos run down a strip on the right, the shown one kept in the
+  middle. Fullscreen (F) leaves only the photo and the strip: no library header,
+  hints or bottom bar. Esc leaves fullscreen, then the view.
 
 ### Scenes and bursts (library grid and filmstrip, date order)
 - A pause longer than **5 minutes** between capture times starts a new scene; the

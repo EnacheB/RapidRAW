@@ -41,6 +41,12 @@ interface BaseRenderSize extends ImageDimensions {
 
 export type WgpuPhase = 'hidden' | 'arming' | 'live';
 
+/** `done` of `total` work units (tiles, or BM3D patches); 0 of 0 before the model has loaded. */
+export interface AiProgress {
+  done: number;
+  total: number;
+}
+
 interface EditorState {
   // Core Image & Adjustments
   selectedImage: SelectedImage | null;
@@ -105,8 +111,8 @@ interface EditorState {
   isMaskControlHovered: boolean;
   isGeneratingAiMask: boolean;
   isGeneratingAi: boolean;
-  aiDenoiseProgress: Record<string, number>;
-  aiUpscaleProgress: Record<string, number>;
+  aiDenoiseProgress: Record<string, AiProgress>;
+  aiUpscaleProgress: Record<string, AiProgress>;
   isAIConnectorConnected: boolean;
   wgpuPhase: WgpuPhase;
   patchesSentToBackend: Set<string>;

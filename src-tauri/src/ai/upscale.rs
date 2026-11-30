@@ -537,7 +537,7 @@ fn input_for(
 fn run_upscaler(
     input: &Rgb32FImage,
     session: &Session,
-    on_progress: &(dyn Fn(f32) + Sync),
+    on_progress: &(dyn Fn(usize, usize) + Sync),
 ) -> Result<Rgb32FImage, String> {
     let (w, h) = input.dimensions();
     let mut encoded = input.clone();

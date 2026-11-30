@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering as AtomicOrdering};
 struct ProgressReporter<'a> {
     counter: &'a Arc<AtomicUsize>,
     total_work: usize,
-    on_progress: &'a (dyn Fn(f32) + Sync),
+    on_progress: &'a (dyn Fn(usize, usize) + Sync),
 }
 
 const BLOCK_SIZE: usize = 8;
@@ -40,7 +40,7 @@ impl Bm3dParams {
 pub fn denoise(
     rgb_img: &Rgb32FImage,
     intensity: f32,
-    on_progress: &(dyn Fn(f32) + Sync),
+    on_progress: &(dyn Fn(usize, usize) + Sync),
 ) -> Rgb32FImage {
     let (width, height) = rgb_img.dimensions();
     let params = Bm3dParams::from_intensity(intensity);
@@ -179,7 +179,7 @@ fn run_bm3d_step_joint(
     ref_patches.par_iter().for_each(|&(rx, ry)| {
         let c = progress.counter.fetch_add(1, AtomicOrdering::Relaxed);
         if c.is_multiple_of(200) {
-            (progress.on_progress)(c as f32 / progress.total_work as f32);
+            (progress.on_progress)(c, progress.total_work);
         }
 
         let mut group_locs_buf = [(0, 0); MAX_GROUP_SIZE];

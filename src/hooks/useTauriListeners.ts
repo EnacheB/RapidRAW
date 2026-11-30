@@ -422,12 +422,12 @@ export function useTauriListeners({
             errorMessage: typeof event.payload === 'string' ? event.payload : 'Unknown error',
           });
       }),
-      listen<{ path: string; progress: number }>('ai-denoise-progress', (event) => {
+      listen<{ path: string; done: number; total: number }>('ai-denoise-progress', (event) => {
         if (!isEffectActive) return;
-        const { path, progress } = event.payload;
+        const { path, done, total } = event.payload;
         useEditorStore
           .getState()
-          .setEditor((state) => ({ aiDenoiseProgress: { ...state.aiDenoiseProgress, [path]: progress } }));
+          .setEditor((state) => ({ aiDenoiseProgress: { ...state.aiDenoiseProgress, [path]: { done, total } } }));
       }),
       listen<string>('ai-denoise-ready', (event) => {
         if (!isEffectActive) return;
@@ -453,12 +453,12 @@ export function useTauriListeners({
           };
         });
       }),
-      listen<{ path: string; progress: number }>('ai-upscale-progress', (event) => {
+      listen<{ path: string; done: number; total: number }>('ai-upscale-progress', (event) => {
         if (!isEffectActive) return;
-        const { path, progress } = event.payload;
+        const { path, done, total } = event.payload;
         useEditorStore
           .getState()
-          .setEditor((state) => ({ aiUpscaleProgress: { ...state.aiUpscaleProgress, [path]: progress } }));
+          .setEditor((state) => ({ aiUpscaleProgress: { ...state.aiUpscaleProgress, [path]: { done, total } } }));
       }),
       listen<string>('ai-upscale-ready', (event) => {
         if (!isEffectActive) return;

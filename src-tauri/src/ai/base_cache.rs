@@ -489,10 +489,12 @@ impl BaseCache {
         state.epoch += 1;
     }
 
-    fn emit_progress(&self, app_handle: &tauri::AppHandle, path: &str, progress: f32) {
+    /// `done` of `total` work units: tiles for the AI models, patches for BM3D.
+    /// 0 of 0 means started, nothing to count yet (the model is still loading).
+    fn emit_progress(&self, app_handle: &tauri::AppHandle, path: &str, done: usize, total: usize) {
         let _ = app_handle.emit(
             &format!("{}-progress", self.event),
-            serde_json::json!({ "path": path, "progress": progress }),
+            serde_json::json!({ "path": path, "done": done, "total": total }),
         );
     }
 
@@ -533,7 +535,7 @@ impl BaseCache {
     ) where
         S: Send + 'static,
         L: Future<Output = Result<S, String>> + Send + 'static,
-        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>
+        R: FnOnce(S, &DynamicImage, &(dyn Fn(usize, usize) + Sync)) -> Result<Rgb32FImage, String>
             + Send
             + 'static,
     {
@@ -544,7 +546,7 @@ impl BaseCache {
         let app_handle = app_handle.clone();
         let loaded_image = loaded_image.clone();
         let path = loaded_image.path.clone();
-        self.emit_progress(&app_handle, &path, 0.0);
+        self.emit_progress(&app_handle, &path, 0, 0);
 
         tauri::async_runtime::spawn(async move {
             let key = job.key.clone();
@@ -572,7 +574,7 @@ impl BaseCache {
     where
         S: Send + 'static,
         L: Future<Output = Result<S, String>> + Send + 'static,
-        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>
+        R: FnOnce(S, &DynamicImage, &(dyn Fn(usize, usize) + Sync)) -> Result<Rgb32FImage, String>
             + Send
             + 'static,
     {
@@ -582,8 +584,8 @@ impl BaseCache {
         let progress_handle = app_handle.clone();
         let loaded_path = loaded_image.path.clone();
         tokio::task::spawn_blocking(move || {
-            let image = run(session, &loaded_image.image, &|progress| {
-                self.emit_progress(&progress_handle, &loaded_image.path, progress)
+            let image = run(session, &loaded_image.image, &|done, total| {
+                self.emit_progress(&progress_handle, &loaded_image.path, done, total)
             })?;
             self.store(job, image);
             Ok::<(), String>(())
@@ -626,7 +628,7 @@ impl BaseCache {
     ) -> Result<bool, String>
     where
         L: Future<Output = Result<S, String>>,
-        R: FnOnce(S, &DynamicImage, &(dyn Fn(f32) + Sync)) -> Result<Rgb32FImage, String>,
+        R: FnOnce(S, &DynamicImage, &(dyn Fn(usize, usize) + Sync)) -> Result<Rgb32FImage, String>,
     {
         let source = source_string(path);
         if !self.state().pending.insert(key.clone()) {
@@ -639,15 +641,15 @@ impl BaseCache {
             return Ok(true);
         }
 
-        self.emit_progress(app_handle, path, 0.0);
+        self.emit_progress(app_handle, path, 0, 0);
         let job = Job {
             key: key.clone(),
             source,
             fingerprint: fingerprints[0],
         };
         let result = tauri::async_runtime::block_on(load).and_then(|session| {
-            let image = run(session, base, &|progress| {
-                self.emit_progress(app_handle, path, progress)
+            let image = run(session, base, &|done, total| {
+                self.emit_progress(app_handle, path, done, total)
             })?;
             self.store(job, image);
             Ok(())

@@ -4,13 +4,11 @@ use crate::masks::face::FaceAnalysis;
 use anyhow::Result;
 use ndarray::{Array, IxDyn};
 use once_cell::sync::OnceCell;
-use ort::editor::{Graph, Model, Node, ONNX_DOMAIN, Opset};
 use ort::environment::Environment;
 use ort::ep::CPU;
-use ort::memory::Allocator;
 use ort::session::Session;
 use ort::session::builder::{AutoDevicePolicy, SessionBuilder};
-use ort::value::{Outlet, Shape, SymbolicDimensions, Tensor, TensorElementType, ValueType};
+use ort::value::Tensor;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs;
@@ -658,19 +656,15 @@ fn birefnet_gpu_allowed() -> bool {
     gpu_allowed_on_platform() && !cfg!(target_os = "linux")
 }
 
-type ModelPatch = fn() -> ort::Result<Model>;
-
-fn i64_initializer(values: &[i64]) -> ort::Result<Tensor<i64>> {
-    let mut tensor = Tensor::<i64>::new(&Allocator::default(), [values.len()])?;
-    tensor.extract_tensor_mut().1.copy_from_slice(values);
-    Ok(tensor)
-}
+/// Rewrites a model's bytes before ONNX Runtime loads them; the flag says
+/// whether the session runs on the GPU.
+type ModelPrep = fn(&[u8], bool) -> Result<Vec<u8>>;
 
 fn create_session(
     model_path: &Path,
     kind: SessionKind,
     use_gpu: bool,
-    patch: Option<ModelPatch>,
+    prep: Option<ModelPrep>,
     fixed_dims: &[(&str, i64)],
 ) -> ort::Result<Session> {
     let mut builder = session_builder()?;
@@ -690,12 +684,22 @@ fn create_session(
         .with_arena_allocator(kind == SessionKind::Persistent)
         .build();
     let mut builder = builder.with_execution_providers([cpu])?;
-    match patch {
-        Some(patch) => {
-            let model = patch()?;
-            let mut session = builder.edit_from_file(model_path)?;
-            session.apply_model(&model)?;
-            session.into_session()
+    match prep {
+        Some(prep) => {
+            let started = Instant::now();
+            let model = fs::read(model_path)
+                .map_err(anyhow::Error::from)
+                .and_then(|bytes| prep(&bytes, use_gpu))
+                .map_err(|e| {
+                    ort::Error::new(format!("Failed to prepare {}: {e:#}", model_path.display()))
+                })?;
+            log::info!(
+                "Prepared {} for the {} in {:.2?}",
+                model_path.display(),
+                if use_gpu { "GPU" } else { "CPU" },
+                started.elapsed()
+            );
+            builder.commit_from_memory(&model)
         }
         None => builder.commit_from_file(model_path),
     }
@@ -705,20 +709,20 @@ fn build_session(
     model_path: &Path,
     kind: SessionKind,
     use_gpu: bool,
-    patch: Option<ModelPatch>,
+    prep: Option<ModelPrep>,
 ) -> Result<Session> {
-    build_session_with_dims(model_path, kind, use_gpu, patch, &[])
+    build_session_with_dims(model_path, kind, use_gpu, prep, &[])
 }
 
 fn build_session_with_dims(
     model_path: &Path,
     kind: SessionKind,
     use_gpu: bool,
-    patch: Option<ModelPatch>,
+    prep: Option<ModelPrep>,
     fixed_dims: &[(&str, i64)],
 ) -> Result<Session> {
     if use_gpu && GPU_STATUS.load(Ordering::Acquire) < GPU_FAILED && gpu_provider_available() {
-        match create_session(model_path, kind, true, patch, fixed_dims) {
+        match create_session(model_path, kind, true, prep, fixed_dims) {
             Ok(session) => {
                 let _ = GPU_STATUS.compare_exchange(
                     GPU_IDLE,
@@ -735,7 +739,7 @@ fn build_session_with_dims(
             ),
         }
     }
-    Ok(create_session(model_path, kind, false, patch, fixed_dims)?)
+    Ok(create_session(model_path, kind, false, prep, fixed_dims)?)
 }
 
 pub fn gpu_acceleration_enabled(app_handle: &tauri::AppHandle) -> bool {
@@ -1063,7 +1067,7 @@ pub async fn get_or_init_denoise_model(
         &model_path,
         SessionKind::Persistent,
         gpu_acceleration_enabled(app_handle),
-        Some(denoise_crop_as_slice),
+        Some(prepare_denoise_model),
     )?;
     let denoise_model = Arc::new(Mutex::new(session));
 
@@ -1305,30 +1309,8 @@ fn cached_ai_state<T>(
     ai_state.as_ref().and_then(get)
 }
 
-pub const DENOISE_OUTPUT: &str = "denoised";
-
-fn denoise_crop_as_slice() -> ort::Result<Model> {
-    let output_type = ValueType::Tensor {
-        ty: TensorElementType::Float32,
-        shape: Shape::new([1, 3, -1, -1]),
-        dimension_symbols: SymbolicDimensions::empty(4),
-    };
-
-    let mut graph = Graph::new()?;
-    graph.add_initializer("crop_starts", i64_initializer(&[2, 2])?, false)?;
-    graph.add_initializer("crop_ends", i64_initializer(&[-2, -2])?, false)?;
-    graph.add_initializer("crop_axes", i64_initializer(&[2, 3])?, false)?;
-    graph.add_node(Node::new(
-        "Slice",
-        ONNX_DOMAIN,
-        "crop_slice",
-        ["conv2d_9", "crop_starts", "crop_ends", "crop_axes"],
-        [DENOISE_OUTPUT],
-        [],
-    )?)?;
-    graph.set_outputs([Outlet::new(DENOISE_OUTPUT, output_type)])?;
-
-    let mut model = Model::new([Opset::new(ONNX_DOMAIN, 18)?])?;
-    model.set_graph(graph)?;
-    Ok(model)
+/// Float16 halves the memory traffic on the GPU. The CPU has no float16
+/// convolution on x86, so it keeps float32.
+fn prepare_denoise_model(model: &[u8], use_gpu: bool) -> Result<Vec<u8>> {
+    crate::ai::onnx_rewrite::prepare_denoise_model(model, use_gpu)
 }

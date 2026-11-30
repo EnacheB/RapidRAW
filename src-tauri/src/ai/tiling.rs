@@ -1,6 +1,6 @@
-use crate::ai::models::{DENOISE_OUTPUT, gpu_inference};
+use crate::ai::models::gpu_inference;
 use anyhow::Result;
-use image::{DynamicImage, Rgb32FImage};
+use image::Rgb32FImage;
 use ndarray::Array4;
 use ort::session::{OutputSelector, RunOptions, Session};
 use ort::value::Tensor;
@@ -12,14 +12,18 @@ struct TileParams {
     cs: usize,
     margin: usize,
     overlap: usize,
-    output: &'static str,
+    /// Clamp the model's output to 0..1. Off for denoise, whose caller decodes
+    /// the output and keeps whatever the model returns.
+    clamp: bool,
 }
+
+const MODEL_OUTPUT: &str = "output";
 
 const DENOISE_TILE: TileParams = TileParams {
     cs: 504,
     margin: 40,
     overlap: 56,
-    output: DENOISE_OUTPUT,
+    clamp: false,
 };
 
 pub const UPSCALE_TILE_SIZE: usize = 544;
@@ -28,7 +32,7 @@ const UPSCALE_TILE: TileParams = TileParams {
     cs: UPSCALE_TILE_SIZE,
     margin: 16,
     overlap: 16,
-    output: "output",
+    clamp: true,
 };
 
 #[inline]
@@ -97,7 +101,7 @@ fn run_tiled(
     session: &Mutex<Session>,
     params: TileParams,
     scale: u32,
-    on_progress: &dyn Fn(f32),
+    on_progress: &dyn Fn(usize, usize),
 ) -> Result<Rgb32FImage> {
     let s = scale as usize;
     let (width, height) = (img.width() as usize, img.height() as usize);
@@ -120,6 +124,7 @@ fn run_tiled(
         .flat_map(|&y| xs.iter().map(move |&x| (y, x)))
         .collect();
 
+    on_progress(0, total);
     std::thread::scope(|scope| -> Result<()> {
         let (sender, receiver) = std::sync::mpsc::sync_channel::<Result<Array4<f32>>>(1);
         let origins_ref = &origins;
@@ -129,7 +134,7 @@ fn run_tiled(
                     let crop = extract_tile_mirror(img, x0, y0, params.cs);
                     let t_input = Tensor::from_array(crop)?;
                     let run_options = RunOptions::new()?
-                        .with_outputs(OutputSelector::no_default().with(params.output));
+                        .with_outputs(OutputSelector::no_default().with(MODEL_OUTPUT));
                     let mut sess = session.lock().unwrap();
                     let outputs =
                         gpu_inference(sess.run_with_options(ort::inputs![t_input], &run_options))?;
@@ -148,7 +153,6 @@ fn run_tiled(
         });
 
         for (i, (&(y0, x0), tile)) in origins.iter().zip(receiver).enumerate() {
-            on_progress(i as f32 / total as f32);
             let tile = tile?;
             let (tile_h, tile_w) = (tile.dim().2, tile.dim().3);
             if tile_h < params.cs * s || tile_w < params.cs * s {
@@ -168,6 +172,7 @@ fn run_tiled(
             let first = top.max(0) as usize;
             let last = (top + (valid * s) as i32).clamp(0, out_h as i32) as usize;
             if first >= last {
+                on_progress(i + 1, total);
                 continue;
             }
             accumulator[first * out_w * 3..last * out_w * 3]
@@ -186,12 +191,14 @@ fn run_tiled(
                         let w = weights[ty] * weights[tx];
                         let gx = gx as usize;
                         for c in 0..3 {
-                            let v = data[c * plane + line + tx].clamp(0.0, 1.0);
+                            let v = data[c * plane + line + tx];
+                            let v = if params.clamp { v.clamp(0.0, 1.0) } else { v };
                             acc[gx * 3 + c] += v * w;
                         }
                         wsum[gx] += w;
                     }
                 });
+            on_progress(i + 1, total);
         }
         Ok(())
     })?;
@@ -202,7 +209,10 @@ fn run_tiled(
         .for_each(|(px, &w)| {
             let inv = if w > 0.0 { 1.0 / w } else { 0.0 };
             for v in px {
-                *v = (*v * inv).clamp(0.0, 1.0);
+                *v *= inv;
+                if params.clamp {
+                    *v = v.clamp(0.0, 1.0);
+                }
             }
         });
     Rgb32FImage::from_raw(out_w as u32, out_h as u32, accumulator)
@@ -212,17 +222,16 @@ fn run_tiled(
 pub fn run_ai_denoise(
     rgb_img: &Rgb32FImage,
     session: &Mutex<Session>,
-    on_progress: &dyn Fn(f32),
-) -> Result<DynamicImage> {
-    let out = run_tiled(rgb_img, session, DENOISE_TILE, 1, on_progress)?;
-    Ok(DynamicImage::ImageRgb32F(out))
+    on_progress: &dyn Fn(usize, usize),
+) -> Result<Rgb32FImage> {
+    run_tiled(rgb_img, session, DENOISE_TILE, 1, on_progress)
 }
 
 pub fn run_ai_upscale(
     rgb_img: &Rgb32FImage,
     session: &Mutex<Session>,
     scale: u32,
-    on_progress: &dyn Fn(f32),
+    on_progress: &dyn Fn(usize, usize),
 ) -> Result<Rgb32FImage> {
     run_tiled(rgb_img, session, UPSCALE_TILE, scale, on_progress)
 }

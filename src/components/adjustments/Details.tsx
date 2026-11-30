@@ -16,7 +16,7 @@ import {
 } from '../../utils/adjustments';
 import { AppSettings } from '../../types/settings';
 import AdjustmentSubSection from './AdjustmentSubSection';
-import { canvasToolState, useEditorStore } from '../../store/useEditorStore';
+import { AiProgress, canvasToolState, useEditorStore } from '../../store/useEditorStore';
 import { selectAiModelDownloadStatus, useProcessStore } from '../../store/useProcessStore';
 import { useVideoKind } from '../../store/videoIntegration';
 
@@ -26,6 +26,12 @@ interface DetailsPanelProps {
   appSettings: AppSettings | null;
   isForMask?: boolean;
   onDragStateChange?: (isDragging: boolean) => void;
+}
+
+/** Tiles as a count ("37 / 187"); BM3D's thousands of patches as a percentage. */
+function formatAiProgress({ done, total }: AiProgress, tiles: boolean): string {
+  if (total === 0) return '';
+  return tiles ? `${done} / ${total}` : `${Math.round((done / total) * 100)}%`;
 }
 
 function DetailsPanel({
@@ -211,7 +217,7 @@ function DetailsPanel({
                       </Text>
                     </div>
                     <Text variant={TextVariants.small} className="text-accent">
-                      {aiModelDownloadStatus || `${Math.round(aiDenoiseProgress * 100)}%`}
+                      {aiModelDownloadStatus || formatAiProgress(aiDenoiseProgress, denoiseMethod === DenoiseMethod.Ai)}
                     </Text>
                   </div>
                 ) : (
@@ -274,7 +280,7 @@ function DetailsPanel({
                   </Text>
                 </div>
                 <Text variant={TextVariants.small} className="text-accent">
-                  {aiModelDownloadStatus || `${Math.round(aiUpscaleProgress * 100)}%`}
+                  {aiModelDownloadStatus || formatAiProgress(aiUpscaleProgress, true)}
                 </Text>
               </div>
             ) : (

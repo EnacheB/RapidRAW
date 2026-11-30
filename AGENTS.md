@@ -141,10 +141,12 @@ ORT_DYLIB_PATH=resources/libonnxruntime.so target/fast/examples/face_auto [--agx
 
 ## Background
 
-- Linux preview slowness: upstream hard-disables the direct wgpu renderer on Linux,
-  so every preview is a JPEG sent over IPC into WebKitGTK (#1060, tauri#9220).
-  The "direct wgpu preview display" commit draws through a Wayland subsurface instead.
-  Next speed step: render only the visible region when zoomed in.
+- Linux preview: upstream draws through a Wayland subsurface (direct wgpu display)
+  since 2026-10-29, and sizes renders to the screen: whole photo at about the
+  on-screen size, one bigger render when zooming in, only the visible region while
+  dragging a slider zoomed in. Render cost scales with pixels on the direct display
+  too: rendering the full 24 MP once instead cost ~37 ms per edit and per drag frame
+  against 3-5 ms at fit, so the fork dropped that and keeps upstream's sizing.
 - Open face-exposure TODO: contrast, clarity, vibrance and dehaze in Auto still
   meter linear data as if it were display-referred. Face Auto predicts its result
   with its own copy of exposure → highlights → tone mapper (`face_exposure.rs`),
